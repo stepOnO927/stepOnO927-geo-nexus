@@ -55,6 +55,8 @@ test("microstates & enclaves", () => {
   expect(containsPoint(geo("AZE"), [45.4, 39.2])).toBe(true);         // Nakhchivan
   expect(containsPoint(geo("AGO"), [12.2, -5.55])).toBe(true);        // Cabinda
   expect(containsPoint(geo("KAZ"), [63.3, 45.9])).toBe(true);         // Baikonur lease merged
+  expect(containsPoint(geo("CHN"), [121.56, 25.04])).toBe(true);      // Taipei counts as China
+  expect(containsPoint(geo("CHN"), [120.3, 22.6])).toBe(true);        // Kaohsiung
 });
 test("antimeridian countries", () => {
   expect(containsPoint(geo("FJI"), [179.0, -16.6])).toBe(true);       // Vanua Levu (E)

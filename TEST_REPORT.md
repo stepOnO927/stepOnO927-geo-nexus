@@ -4,7 +4,7 @@
 
 ## 1. 单元测试 — `bun test tests/core.test.ts`
 
-**15 / 15 通过，28 579 条断言。** 覆盖：
+**15 / 15 通过，28 581 条断言。** 覆盖：
 
 | 测试 | 内容 |
 |---|---|
@@ -15,7 +15,7 @@
 | rounding | 955.04 km→955.0（272.5 分）、955.05 km→955.1 |
 | great-circle | 巴黎—伦敦 ≈ 343 km；对跖点 = πR |
 | inside | 布达佩斯在匈牙利内 |
-| microstates & enclaves | 梵蒂冈在梵蒂冈内且不在意大利内；圣马力诺同理；莱索托是南非的“洞”；加里宁格勒、纳希切万、卡宾达；拜科努尔并入哈萨克斯坦 |
+| microstates & enclaves | 梵蒂冈在梵蒂冈内且不在意大利内；圣马力诺同理；莱索托是南非的“洞”；加里宁格勒、纳希切万、卡宾达；拜科努尔并入哈萨克斯坦；台北、高雄计入中国 |
 | antimeridian | 斐济瓦努阿岛、楚科奇（西经）、基里巴斯圣诞岛；跨 180° 测距 < 200 km（不会绕地球一圈） |
 | nearest boundary | 亚得里亚海点到克罗地亚 1–60 km；维也纳到匈牙利 40–70 km |
 | multi-answer parsing | United States United Kingdom、中文顿号逗号分号、无空格中文连写、South Sudan Sudan、几内亚四兄弟、Niger/Nigeria、Dominica/Dominican Republic、带 and 的国名、错误词识别、Côte d'Ivoire 变体、St/Saint、多米尼克/多米尼加、刚果（金）/（布）、USA UK UAE DRC、“and can per”不误识别 |
@@ -29,7 +29,7 @@
 
 | | 测试 | 结果 |
 |---|---|---|
-| ✅ | ONE SWEEP triggers on single full submission | overlay after 873 ms (≈0.4 s hold expected) |
+| ✅ | ONE SWEEP triggers on single full submission | overlay after 908 ms (≈0.4 s hold expected) |
 | ✅ | ONE SWEEP achievement unlocked |  |
 | ✅ | Sweep result shows 195/195 | 195 / 195 |
 | ✅ | Profile persists after refresh | games=1 |
@@ -38,15 +38,15 @@
 | ✅ | Duplicates do not score | 已经答过了（不扣分，不断连击） |
 | ✅ | Wrong answer → red feedback + shake | 无法识别：atlantis |
 | ✅ | Completing after earlier answers is not a sweep |  |
-| ✅ | All 227 flag images load |  |
+| ✅ | All 226 flag images load |  |
 | ✅ | Flag difficulty pools are disjoint and non-empty | 28/38/78/51 |
-| ✅ | Flag quiz (10) completes to results | 3917.5 分 |
+| ✅ | Flag quiz (10) completes to results | 2928.0 分 |
 | ✅ | Unknown Nation clue auto-unlocks at 12 s | 1 → 2 |
+| ✅ | Inside MCO (microstate) → 1000.0 | 精准命中 |
+| ✅ | Inside LIE (microstate) → 1000.0 | 精准命中 |
+| ✅ | Miss distance → score follows formula exactly | 52.5 km → 947.5 |
 | ✅ | Inside SMR (microstate) → 1000.0 | 精准命中 |
 | ✅ | Inside VAT (microstate) → 1000.0 | 精准命中 |
-| ✅ | Miss distance → score follows formula exactly | 52.5 km → 947.5 |
-| ✅ | Inside LIE (microstate) → 1000.0 | 精准命中 |
-| ✅ | Inside MCO (microstate) → 1000.0 | 精准命中 |
 | ✅ | Daily challenge: identical target for different players | 新加坡 |
 | ✅ | Territory War: no double occupation | P1=2 P2=1 · +1 · 已被占领：法国 |
 | ✅ | Route /domination renders | started |
@@ -68,13 +68,13 @@
 | ✅ | Capitals typed: every legal capital (incl. seats of government) accepted | 10/10
 正确 |
 | ✅ | Silhouette renders true outline and accepts an answer |  |
-| ✅ | Flash Duel: 10 rounds → result + rematch button | P2 获胜 |
+| ✅ | Flash Duel: 10 rounds → result + rematch button | P1 获胜 |
 | ✅ | Rematch restarts the duel |  |
-| ✅ | Survival ends with a winner (lives system) | P2 获胜 |
+| ✅ | Survival ends with a winner (lives system) | P1 获胜 |
 | ✅ | Precision Duel: hidden pins, simultaneous reveal, P1 (closer) wins | P15000.0
 :
-4402.0P2 |
-| ✅ | Achievements from real events (UNTOUCHABLE etc.) recorded | UNTOUCHABLE |
+4179.2P2 |
+| ✅ | Achievements from real events (UNTOUCHABLE etc.) recorded | COMEBACK,UNTOUCHABLE |
 | ✅ | No browser console errors |  |
 
 ## 3. 规格书第 12 节验收对照
@@ -85,7 +85,7 @@
 | 批量输入多单词国家名称 | ✅ | e2e #2、单元测试 |
 | 中英文名称混合输入 | ✅ | e2e #1 #2、单元测试 |
 | 重复国家不重复计分 | ✅ | e2e #2；且已有答案后再全部提交不会触发一刀切 |
-| 所有旗帜图片正常加载 | ✅ | 227 面全部加载 |
+| 所有旗帜图片正常加载 | ✅ | 226 面全部加载 |
 | 难度之间题库具有真实区别 | ✅ | L1–L4 互不重叠（28/38/78/51），L5 为相似旗帜组 |
 | 描述情报自动解锁 | ✅ | 12 s 时由 1 条变为 2 条 |
 | 领土内部定位获得满分 | ✅ | 1000.0 |

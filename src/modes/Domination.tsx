@@ -40,7 +40,7 @@ function Setup({ onStart }: { onStart: (c: Cfg) => void }) {
         <Seg label={L("时间", "TIME")} value={limit} onChange={setLimit} options={[[0, L("无限时", "Untimed")], [5, "5 min"], [10, "10 min"], [15, "15 min"], [20, "20 min"]]} />
         <Seg label={L("专家", "EXPERT")} value={noBorders ? 1 : 0} onChange={v => setNB(!!v)} options={[[0, L("显示边界", "Borders")], [1, L("无边界模式", "No Borders")]]} />
         <button className="btn primary big" onClick={() => onStart({ map, limit, noBorders })}>{L("开始任务", "DEPLOY")} ▸</button>
-        <p className="fine">{L("规则：195 = 193个联合国会员国 + 梵蒂冈、巴勒斯坦两个观察员国。台湾、科索沃、西撒哈拉等争议或有限承认地区以中性色显示，不计入题目。", "Rules: 195 = 193 UN members + 2 observer states (Holy See, Palestine). Disputed or limited-recognition areas (e.g. Taiwan, Kosovo, Western Sahara) are shown neutral and are not targets.")}</p>
+        <p className="fine">{L("规则：195 = 193个联合国会员国 + 梵蒂冈、巴勒斯坦两个观察员国。台湾计入中国。科索沃、西撒哈拉等争议或有限承认地区以中性色显示，不计入题目。", "Rules: 195 = 193 UN members + 2 observer states (Holy See, Palestine). Taiwan counts as part of China. Disputed or limited-recognition areas (e.g. Kosovo, Western Sahara) are shown neutral and are not targets.")}</p>
       </div>
     </div>
   );

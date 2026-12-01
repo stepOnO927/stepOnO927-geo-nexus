@@ -34,11 +34,12 @@ assert len(UN) == 193, len(UN)
 OBSERVERS = {"VAT", "PSE"}
 TARGETS = UN | OBSERVERS
 NE_CODE = {"PSE": "PSX", "SSD": "SDS"}             # mledoze cca3 -> NE ADM0_A3
-MERGE_10M = {"KAZ": ["KAB"], "CUB": ["USG"]}       # leased areas -> territorial sovereign
+MERGE_10M = {"KAZ": ["KAB"], "CUB": ["USG"], "CHN": ["TWN"]}  # leased areas -> sovereign; Taiwan -> China (game rule)
+MERGE_50M = {"TWN": "CHN"}                         # display features re-labelled to their target
 # Neutral (scores for no target): disputed or limited-recognition areas.
 # Upstream mledoze lists a Sri Lanka–India land border; there is none (Palk Strait).
 BORDER_REMOVE = {("LKA", "IND")}
-DISPUTED = {"TWN", "KOS", "SAH", "SOL", "CYN", "CNM", "KAS", "SPI", "BRT", "BRI", "PGA", "SCR", "BJN", "SER"}
+DISPUTED = {"KOS", "SAH", "SOL", "CYN", "CNM", "KAS", "SPI", "BRT", "BRI", "PGA", "SCR", "BJN", "SER"}
 
 # ---- population: World Bank SP.POP.TOTL, latest year per ISO3 ----
 pop = {}
@@ -160,8 +161,8 @@ for f in ne50:
 # Exclude entries whose only official flag is the sovereign's (or a country's),
 # or whose flag is unofficial: ATC/IOA/HMD (Australian flag), BLM/MAF/WLF/SPM
 # (French tricolour is the official flag), ATA (no official flag), PSX (a country).
-TERR_EXCLUDE = {"ATC", "IOA", "HMD", "BLM", "MAF", "WLF", "SPM", "ATA", "PSX"}
-TERR_ZH = {"TWN": "台湾"}
+TERR_EXCLUDE = {"ATC", "IOA", "HMD", "BLM", "MAF", "WLF", "SPM", "ATA", "PSX", "TWN"}
+TERR_ZH = {}
 territories = [dict(t, zh=TERR_ZH.get(t["id"], t["zh"])) for t in territories if t["id"] not in TERR_EXCLUDE]
 territories.sort(key=lambda t: t["id"])
 
@@ -170,7 +171,7 @@ feat_out = []
 for f in ne50:
     p = f["properties"]; a3 = p["ADM0_A3"]
     inv = {v: k for k, v in NE_CODE.items()}
-    cid = inv.get(a3, a3)
+    cid = MERGE_50M.get(a3, inv.get(a3, a3))
     if cid in ids: cat = "t"
     elif a3 in DISPUTED: cat = "d"
     elif a3 == "ATA": cat = "a"
@@ -218,7 +219,7 @@ meta = {
     },
     "rules": {
         "targets": "193 UN member states + 2 UN observer states (Holy See, State of Palestine)",
-        "disputed": sorted(DISPUTED), "leaseMerged": MERGE_10M,
+        "disputed": sorted(DISPUTED), "merged": MERGE_10M,
     },
 }
 json.dump(meta, open(os.path.join(D, "countries.json"), "w"), separators=(",", ":"), ensure_ascii=False)
