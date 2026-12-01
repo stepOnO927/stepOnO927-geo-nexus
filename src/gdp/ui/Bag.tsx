@@ -12,8 +12,8 @@ import { Hero } from "./War";
 export const ITEMS: Record<string, { icon: string; name: [string, string]; rarity: Rarity; desc: [string, string]; how: [string, string] }> = {
   talisman: {
     icon: "📜", name: ["鬼画符", "Ghost Talisman"], rarity: "LR",
-    desc: ["在符纸上画出一个国家或城市的边界，符咒会判定最像的那一个并把它召唤给你。大小和比例都没关系，可以多笔画群岛。UR / LR / EX 判定特别严格：画得不够像就会落到下一个最像的角色。已拥有则转为双倍碎片。",
-      "Draw the border of a country or city on the talisman; it summons whichever outline matches best. Size and proportions don't matter, and several strokes make an archipelago. UR / LR / EX are judged strictly — if the drawing isn't close enough you get the next-best match. Duplicates give double shards."],
+    desc: ["在符纸上画出一个国家或城市的边界，符咒会判定最像的那一个并把它召唤给你。大小和比例都没关系，可以多笔画群岛。UR / LR 判定特别严格：画得不够像就会落到下一个最像的角色。EX 角色不会出现在鬼画符里。已拥有则转为双倍碎片。",
+      "Draw the border of a country or city on the talisman; it summons whichever outline matches best. Size and proportions don't matter, and several strokes make an archipelago. UR / LR are judged strictly — if the drawing isn't close enough you get the next-best match. EX characters never come from a talisman. Duplicates give double shards."],
     how: ["极稀有：新玩家赠送 1 张；每通关 100 关得 1 张；击败 Boss 有 1% 概率掉落。", "Very rare: 1 for every new player; 1 per 100 stages cleared; 1% drop from boss wins."],
   },
 };
@@ -92,7 +92,7 @@ function TalismanDraw({ onClose }: { onClose: () => void }) {
   const up = () => { if (!cur.current) return; const st = cur.current; cur.current = null; if (st.length >= 3) { setStrokes(x => [...x, st]); sfx.click(); } else redraw(strokes); };
 
   const bb = useMemo(() => { const all = strokes.flat(); if (!all.length) return null; const xs = all.map(p => p[0]), ys = all.map(p => p[1]); const x0 = Math.min(...xs), y0 = Math.min(...ys); return { x0, y0, w: Math.max(...xs) - x0, h: Math.max(...ys) - y0 }; }, [strokes]);
-  const bodyOf = (id: string) => (id.startsWith("C_") ? (world as any).cityChars?.[id]?.body : world.bodies[id]) as string;
+  const bodyOf = (id: string) => (id.startsWith("C_") ? ((world as any).cityChars?.[id]?.body || (world as any).cityChars?.[id]?.border) : world.bodies[id]) as string;
   /** silhouette path stretched onto the drawing's bounding box */
   const fitPath = (id: string) => {
     if (!bb) return ""; const polys = parseBody(bodyOf(id) || ""); const all = polys.flat(); if (!all.length) return "";
@@ -155,8 +155,8 @@ function TalismanDraw({ onClose }: { onClose: () => void }) {
           {phase === "burn" && <div className="fu-burn" />}
         </div>
         {phase === "draw" && <>
-          <p className="fu-hint">{L("大小、比例都没关系；可以多笔画群岛。UR / LR / EX 需要画得非常像。", "Size and proportions don't matter; several strokes make islands. UR / LR / EX must be very close.")}
-            <br /><small>{L(`严格线：UR ≥ ${(STRICT.UR! * 100).toFixed(0)}% · LR ≥ ${(STRICT.LR! * 100).toFixed(0)}% · EX ≥ ${(STRICT.EX! * 100).toFixed(0)}%`, `Strict lines: UR ≥ ${(STRICT.UR! * 100).toFixed(0)}% · LR ≥ ${(STRICT.LR! * 100).toFixed(0)}% · EX ≥ ${(STRICT.EX! * 100).toFixed(0)}%`)}</small></p>
+          <p className="fu-hint">{L("大小、比例都没关系；可以多笔画群岛。UR / LR 需要画得非常像。", "Size and proportions don't matter; several strokes make islands. UR / LR must be very close.")}
+            <br /><small>{L(`严格线：UR ≥ ${(STRICT.UR! * 100).toFixed(0)}% · LR ≥ ${(STRICT.LR! * 100).toFixed(0)}% · 不含 EX`, `Strict lines: UR ≥ ${(STRICT.UR! * 100).toFixed(0)}% · LR ≥ ${(STRICT.LR! * 100).toFixed(0)}% · no EX`)}</small></p>
           {msg && <p className="fu-msg">{msg}</p>}
           <div className="row center">
             <button className="gbtn" onClick={onClose}>{L("收起", "Close")}</button>

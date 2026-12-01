@@ -144,7 +144,7 @@ const units = await p.locator('.war-scene .unit.k-hero, .war-scene .unit.k-city'
 ok('Squad battle shows five characters (2 front + 3 back)', units === 5, `units=${units}`);
 const sizes = await p.evaluate(() => [...document.querySelectorAll('.war-scene .unit.k-city .cchar, .war-scene .unit.k-hero .cchar')].map(e => Math.round(e.getBoundingClientRect().width)));
 ok('Microstates (Monaco) render at a readable size', Math.min(...sizes) >= 50, `widths=${sizes.join(',')}`);
-const fired = await p.evaluate(() => { const c = document.querySelector('.war-canvas'); const ctx = c.getContext('2d'); const d = ctx.getImageData(0, 0, c.width, c.height).data; let n = 0; for (let i = 3; i < d.length; i += 4 * 7) if (d[i] > 0) n++; return n; });
+let fired = 0; for (let k = 0; k < 20 && !fired; k++) { fired = await p.evaluate(() => { const c = document.querySelector('.war-canvas'); if (!c.width) return 0; const ctx = c.getContext('2d'); const d = ctx.getImageData(0, 0, c.width, c.height).data; let n = 0; for (let i = 3; i < d.length; i += 4 * 7) if (d[i] > 0) n++; return n; }); if (!fired) await p.waitForTimeout(250); } // bullets come in bursts: sample for up to 5 s
 ok('Flag bullets are drawn on the batched canvas', fired > 0, `painted≈${fired}`);
 const enemyAnim = await p.evaluate(async () => { const seen = new Set(); for (let i = 0; i < 40; i++) { document.querySelectorAll('.war-scene .unit.side-E [class*="pose-"]').forEach(e => [...e.classList].filter(c => c.startsWith('pose-')).forEach(c => seen.add(c))); await new Promise(r => setTimeout(r, 100)); } return [...seen]; });
 ok('Enemies animate (walk/charge/attack/hit poses observed)', enemyAnim.length >= 2, enemyAnim.join(','));

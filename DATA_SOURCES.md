@@ -71,3 +71,19 @@
 - 背景音乐：`src/gdp/music.ts` 用 WebAudio 实时合成，旋律和节奏为原创。
 - 新增 19 个国家与 10 个 Boss 的轮廓：Natural Earth 10m admin-0 / admin-1（同前）；新增 13 个城市角色：北京、重庆、巴黎、开罗、首尔为 admin-1 行政区轮廓，深圳、底特律、孟买、鹿特丹、雅典、罗马、巴尔的摩、圣保罗为原创地标模型。城市人口与人均 GDP 的口径与此前相同（城区人口 + 所属国家人均 GDP）。
 - 隐藏角色（超级万达广场、南极企鹅委员会、国际空间站、古代失落城市）属于“特殊实体/虚构角色”分类，不代表主权国家。
+
+## 城市边界（鬼画符用，scripts/build_city_borders.py）
+
+| 城市 | 来源 | 许可 / 说明 |
+|---|---|---|
+| 底特律、巴尔的摩、拉斯维加斯 | US Census TIGER/Line 2019 Places（经 generalpiston/geojson-us-city-boundaries 转为 GeoJSON） | 美国政府公有领域数据 |
+| 纽约（五区） | codeforgermany/click_that_hood `new-york-city-boroughs.geojson` | 项目开源；原始数据 NYC Open Data |
+| 雅典（雅典市） | click_that_hood `athens.geojson`（来源 geodata.gov.gr），只取 Δήμος Αθηναίων | 希腊政府开放数据 |
+| 鹿特丹 | click_that_hood `rotterdam.geojson`（CBS / Kadaster 区划，22 区合并） | 荷兰政府开放数据 |
+| 罗马 | click_that_hood `italy-provinces.geojson` 的 Roma（罗马首都广域市） | ISTAT 开放数据 |
+| 孟买 | datameet/Municipal_Spatial_Data `Mumbai/BMC_Wards.geojson`（24 个选区合并） | DataMeet 社区数据（ODbL） |
+| 圣保罗 | tbrugz/geodata-br `geojs-35-mun.json`，IBGE 3550308 | IBGE 公开数据 |
+| 深圳 | lyhmyd1211/GeoMapData_CN `citys/440300.json`（9 区合并，来源阿里云 DataV） | 来源未声明明确许可，仅用于游戏内轮廓比对 |
+
+合并方法：在本地等积投影下用 OpenCV 栅格化全部子区域，闭运算填补缝隙，提取外轮廓并简化，归一化到 100×100。
+

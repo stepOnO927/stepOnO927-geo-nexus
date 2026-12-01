@@ -144,7 +144,9 @@ CHARS = ["NRU", "TUV", "DMA", "KIR", "MDV", "NOR", "MNG", "CHL", "NLD", "CAN", "
          "IND", "AUS", "SMR", "PLW", "MHL", "STP", "RUS", "GBR", "FRA", "DEU", "KOR", "EGY", "MEX", "NGA", "TUR", "IDN", "ESP", "ARG", "ZAF",
          # roster expansion (63 countries)
          "FJI", "JAM", "CUB", "KEN", "ETH", "IRL", "FIN", "GRC", "PRT", "PER", "COL", "MAR", "PHL", "PAK", "NZL",
-         "SWE", "POL", "VNM", "THA", "MYS", "QAT", "SAU", "ARE"]
+         "SWE", "POL", "VNM", "THA", "MYS", "QAT", "SAU", "ARE",
+         # roster expansion II (83 countries)
+         "BTN", "URY", "TUN", "GHA", "BOL", "ECU", "KHM", "NPL", "BGD", "OMN", "LKA", "UZB", "TZA", "HUN", "CZE", "DNK", "BEL", "KAZ", "MDG", "AUT"]
 bodies = {}
 ATOLLS = {"TUV": 15, "KIR": 30, "MDV": 30, "MHL": 30}  # Funafuti, Tarawa, North Malé, Majuro atolls
 for cid in CHARS:

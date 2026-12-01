@@ -2,6 +2,7 @@
 // engine implements (engine/combat.ts), so nothing here is decorative.
 import { HEROES_X, LANDMARKS_X, WEAPONS_X, MONSTERS_X, BOSSES_X } from "./content3";
 import { HEROES_Y } from "./content4";
+import { HEROES_Z } from "./content5";
 import type { Rarity, Grade } from "./config";
 
 export type Mods = Partial<Record<string, number>>; // atk/hp/def flat (characters), atkPct/hpPct/defPct/spdPct, chance stats, critDmg, gdp, treasury
@@ -197,6 +198,7 @@ export const HEROES: HeroDef[] = [
     weak: ["生命值很低，惧怕持续伤害（灼烧无法闪避）。", "Very low HP; damage-over-time can't be dodged."], anim: "dash" },
   ...HEROES_X,
   ...HEROES_Y,
+  ...HEROES_Z,
 ];
 
 // ---------------- landmark equipment (50) ----------------

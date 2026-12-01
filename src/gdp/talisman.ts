@@ -116,8 +116,9 @@ function sim1(a: Shape, b: Shape) {
   return { score: 0.55 * iou + 0.35 * border + 0.1 * asp, iou, border, asp };
 }
 
-/** UR / LR / EX targets must be matched closely; everything else just needs to be the best match. */
-export const STRICT: Partial<Record<Rarity, number>> = { UR: 0.78, LR: 0.86, EX: 0.88 };
+/** UR / LR targets must be matched closely; everything else just needs to be the best match.
+ *  (EX characters are not in the talisman pool at all.) */
+export const STRICT: Partial<Record<Rarity, number>> = { UR: 0.78, LR: 0.86 };
 
 export interface Verdict { id: string; rarity: Rarity; score: number; ranking: { id: string; rarity: Rarity; score: number }[]; skipped: { id: string; rarity: Rarity; score: number; need: number }[] }
 

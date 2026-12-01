@@ -381,8 +381,9 @@ let CANDS: Shape[] | null = null;
 export function talismanCandidates(world: WorldData): Shape[] {
   if (CANDS) return CANDS;
   const out: Shape[] = [];
-  for (const h of HEROES) if (world.bodies[h.id]) out.push(makeCandidate(h.id, h.rarity, parseBody(world.bodies[h.id])));
-  for (const c of CITY_CHARS) { const b = (world as any).cityChars?.[c.id]?.body; if (b) out.push(makeCandidate(c.id, c.rarity, parseBody(b))); }
+  // EX characters can never come out of a talisman
+  for (const h of HEROES) if (h.rarity !== "EX" && world.bodies[h.id]) out.push(makeCandidate(h.id, h.rarity, parseBody(world.bodies[h.id])));
+  for (const c of CITY_CHARS) { const cc = (world as any).cityChars?.[c.id]; const b = cc?.body || cc?.border; if (b && c.rarity !== "EX") out.push(makeCandidate(c.id, c.rarity, parseBody(b))); }
   return (CANDS = out);
 }
 export interface TalismanResult extends Verdict { dupe?: boolean; shards?: number }
