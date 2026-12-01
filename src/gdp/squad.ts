@@ -11,6 +11,7 @@ import { SCENE, sceneForStage, weatherFor, BOSS_SCENE, type Weather } from "./st
 import { Env } from "./env";
 import { TECH_BY } from "./metadata";
 import { slotsOpen, busyHeroes, setsOf } from "./meta";
+import { combatBonus, activeUnlocks, unlockFx } from "./assets";
 import { currentEvent } from "./engine";
 import { War, W, laneOf, type Spec, type Bullet, type CivRt, type Unit } from "./war";
 import type { Rng } from "../core/rng";
@@ -98,11 +99,16 @@ export function heroSpec(s: Save, id: string): Spec {
   if (gearIds.includes("error404")) flags.push("random404");
   if (id === "C_DTW") mods.atkPct = (mods.atkPct || 0) + Math.min(0.3, 0.003 * s.cities.reduce((a, c) => a + Object.values(c.d).reduce((x: number, y: any) => x + (+y || 0), 0), 0));
   void base;
+  // CLASSIC II commercial assets: shared by the whole squad; milestone unlocks ride on the first squad member
+  const ab = combatBonus(s);
+  for (const [k, v] of Object.entries(ab.mods)) mods[k] = (mods[k] || 0) + v;
+  const triggers = [...pf.triggers];
+  if (teamIds(s).find(Boolean) === id) for (const u of activeUnlocks(s)) triggers.push({ on: "attack", icd: unlockFx[u.key].icd, fx: unlockFx[u.key].fx } as any);
   return {
     id, kind: isCity(id) ? "city" : "hero", side: "P", name: [def.id, def.id],
-    base: { atk: pf.base.atk * ea.atkMult, hp: pf.base.hp, def: pf.base.def, spd: ea.spd * (pf.base.spd / Math.max(0.3, def.base.spd || 1)) },
+    base: { atk: pf.base.atk * Math.pow(Math.max(1, ea.Q + ab.atkQ) / CFG.econ.atkQualRef, CFG.econ.atkQualExp), hp: pf.base.hp + ab.hp, def: pf.base.def + ab.def, spd: ea.spd * (pf.base.spd / Math.max(0.3, def.base.spd || 1)) },
     mods, quality: ea.Q, melee: false, range: 900, moveSpeed: 0, bullet: (wId && WEAPON_BULLET[wId]) || "flag", flag: flagCode(id),
-    triggers: pf.triggers, flags, active: { cd: def.active.cd || 12, fx: def.active.fx as Fx[] }, ult: { fx: def.ult.fx as Fx[] }, addFx,
+    triggers, flags, active: { cd: def.active.cd || 12, fx: def.active.fx as Fx[] }, ult: { fx: def.ult.fx as Fx[] }, addFx,
     surviveOnce: pf.surviveOnce || undefined, firstLethalReduce: pf.firstLethalReduce || undefined, gearMods, continent: CONTINENT[id], gearIds,
   };
 }

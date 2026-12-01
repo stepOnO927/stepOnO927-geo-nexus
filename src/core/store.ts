@@ -2,7 +2,7 @@
 import { useSyncExternalStore } from "react";
 
 export type Lang = "zh" | "en";
-export interface Settings { lang: Lang; volume: number; muted: boolean; confetti: boolean; reducedMotion: boolean }
+export interface Settings { lang: Lang; volume: number; muted: boolean; confetti: boolean; reducedMotion: boolean; numStyle?: "short" | "full" | "sci" }
 export interface MatchRecord { mode: string; label: string; score: string; norm: number; grade: string; at: number }
 export interface Profile {
   v: 1; xp: number; games: number; answers: number; correct: number;
@@ -20,7 +20,7 @@ const KEY = "geonexus.profile.v1", SKEY = "geonexus.settings.v1";
 
 const defaultSettings = (): Settings => ({
   lang: typeof navigator !== "undefined" && !navigator.language?.startsWith("zh") ? "en" : "zh",
-  volume: 0.6, muted: false, confetti: true,
+  volume: 0.6, muted: false, confetti: true, numStyle: "short",
   reducedMotion: typeof matchMedia !== "undefined" && matchMedia("(prefers-reduced-motion: reduce)").matches,
 });
 const defaultProfile = (): Profile => ({

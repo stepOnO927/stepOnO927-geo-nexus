@@ -11,9 +11,9 @@ import { mulberry32 } from "../src/core/rng";
 const world = JSON.parse(readFileSync("public/data/gdp/world.json", "utf8"));
 const meta = JSON.parse(readFileSync("public/data/countries.json", "utf8"));
 
-test("content targets (83 countries, 100 landmarks, 30 weapons, 25 monsters, 20 bosses)", () => {
-  expect(HEROES.length).toBe(83);
-  expect(new Set(HEROES.map(h => h.id)).size).toBe(83);
+test("content targets (85 countries, 100 landmarks, 30 weapons, 25 monsters, 20 bosses)", () => {
+  expect(HEROES.length).toBe(85); // 83 summonable + Malta & Albania (classic-rank rewards)
+  expect(new Set(HEROES.map(h => h.id)).size).toBe(85);
   expect(LANDMARKS.length).toBe(100);
   expect(WEAPONS.length).toBe(30);
   expect(MONSTERS.length).toBe(25);
@@ -242,7 +242,7 @@ test("talisman: every player starts with one; old saves get one", () => {
 test("talisman: a careful sketch of the main landmass finds the right outline (≥ 90% top-1)", () => {
   const cands = E.talismanCandidates(world as any); const rng = mulberry32(4);
   // every non-EX country and all 25 cities (10 of them via imported city borders); no EX at all
-  expect(cands.length).toBe(HEROES.filter(h => h.rarity !== "EX").length + Object.keys((world as any).cityChars).length + 1); // + 绝版 USSR
+  expect(cands.length).toBe(HEROES.filter(h => h.rarity !== "EX" && !["MLT", "ALB"].includes(h.id)).length + Object.keys((world as any).cityChars).length + 1); // + 绝版 USSR; rank-only heroes excluded
   expect(cands.some(c => c.rarity === "EX")).toBe(false);
   let ok = 0; for (const c of cands) { const v = judge(drawingShape(tSketch(c.id, rng))!, cands); if (v.ranking[0].id === c.id) ok++; }
   expect(ok / cands.length).toBeGreaterThanOrEqual(0.9);

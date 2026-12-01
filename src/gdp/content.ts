@@ -3,6 +3,7 @@
 import { HEROES_X, LANDMARKS_X, WEAPONS_X, MONSTERS_X, BOSSES_X } from "./content3";
 import { HEROES_Y } from "./content4";
 import { HEROES_Z } from "./content5";
+import { RANK_HEROES } from "./content7";
 import type { Rarity, Grade } from "./config";
 
 export type Mods = Partial<Record<string, number>>; // atk/hp/def flat (characters), atkPct/hpPct/defPct/spdPct, chance stats, critDmg, gdp, treasury
@@ -199,6 +200,7 @@ export const HEROES: HeroDef[] = [
   ...HEROES_X,
   ...HEROES_Y,
   ...HEROES_Z,
+  ...RANK_HEROES,
 ];
 
 // ---------------- landmark equipment (50) ----------------

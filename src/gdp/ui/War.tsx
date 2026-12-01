@@ -16,6 +16,7 @@ import { useGame, fmtNum, hname } from "./GdpApp";
 import * as M from "../meta";
 import { SLOT_STAGES, HIDDEN } from "../metadata";
 import { LIMITED } from "../content6";
+import { SPECIALS } from "../content7";
 import { SceneView } from "./Scene";
 import { BOSS_SCENE } from "./Stages";
 import { SCENE } from "../stages";
@@ -42,7 +43,11 @@ const LANDMARK_BODY: Record<string, { body: string; face: [number, number, numbe
 };
 const HIDDEN_BODY: Record<string, { body: string; face: [number, number, number] }> = {
   X_WANDA: { body: "M4 95V40h92v55zM10 40V28h80v12z", face: [50, 64, 15] }, X_PENGUIN: { body: "M50 6q30 0 34 40q4 40-34 48q-38-8-34-48q4-40 34-40z", face: [50, 36, 14] },
-  X_ISS: { body: "M2 40h30v20H2zM68 40h30v20H68zM32 44h36v12H32zM44 30h12v40H44z", face: [50, 50, 7] }, X_LOST: { body: "M6 95V55l12-10V30l10-8l10 8v15h24V25l12-12l12 12v70z", face: [55, 66, 13] },
+  X_ISS: { body: "M2 40h30v20H2zM68 40h30v20H68zM32 44h36v12H32zM44 30h12v40H44z", face: [50, 50, 7] },
+  X_PENGK: { body: "M50 4q26 0 30 34q6 44-30 56q-36-12-30-56q4-34 30-34zM20 52l-14 14l16-4zM80 52l14 14l-16-4z", face: [50, 34, 13] },
+  X_POLAR: { body: "M24 10a10 10 0 1 1 14 6q12-4 24 0a10 10 0 1 1 14-6q14 16 10 40q-2 34-36 44q-34-10-36-44q-4-24 10-40z", face: [50, 44, 16] },
+  X_UN: { body: "M50 4a44 44 0 1 1 0 88a44 44 0 1 1 0-88zM50 96l-8-6h16z", face: [50, 46, 18] },
+  X_EARTH: { body: "M50 4a46 46 0 1 1 0 92a46 46 0 1 1 0-92z", face: [50, 48, 20] }, X_LOST: { body: "M6 95V55l12-10V30l10-8l10 8v15h24V25l12-12l12 12v70z", face: [55, 66, 13] },
 };
 export function bodyOf(world: E.WorldData, id: string): { body: string; face: [number, number, number] } {
   if (HIDDEN_BODY[id]) return HIDDEN_BODY[id];
@@ -53,7 +58,7 @@ const WEAPON_ICON: Record<string, string> = { calculator: "🧮", stamp: "🔖",
 export function Hero({ id, pose = "idle", size = 96, flip }: { id: string; pose?: Pose; size?: number; flip?: boolean }) {
   const { s, world } = useGame();
   const { body, face } = bodyOf(world, id);
-  const c = Q.isCity(id) ? E.CITY[id] : null; const hid = HIDDEN.find(h => h.id === id) || LIMITED.find(l => l.id === id);
+  const c = Q.isCity(id) ? E.CITY[id] : null; const hid = HIDDEN.find(h => h.id === id) || LIMITED.find(l => l.id === id) || SPECIALS.find(x => x.id === id);
   const w = s.gear.find(g => g.uid === s.equip[id]?.weapon)?.id;
   if (hid) return <CountryChar id={id} body={body} face={face} anim={E.HERO[id].anim} pose={pose} size={size} flip={flip} emblem={{ color: hid.color, glyph: hid.glyph }} weapon={w ? WEAPON_ICON[w] : undefined} />;
   return <CountryChar id={id} body={body} face={face} anim={E.HERO[id].anim} pose={pose} size={size} flip={flip}
@@ -118,7 +123,7 @@ function drawProjectiles(ctx: CanvasRenderingContext2D, war: War, k: number) {
         const w = 22 * big, h = 15 * big; const im = flagImg(p.flag);
         if (p.kind === "delayed") { ctx.strokeStyle = "rgba(255,255,255,.7)"; ctx.beginPath(); ctx.arc(0, 0, 14, 0, 7); ctx.stroke(); }
         if (im) ctx.drawImage(im, -w / 2, -h / 2, w, h);
-        else { const civ = p.flag.startsWith("civ:") ? E.CIV[p.flag.slice(4)] : null; const city = p.flag.startsWith("city:") ? (E.CITY[p.flag.slice(5)] || LIMITED.find(l => l.id === p.flag.slice(5))) : null;
+        else { const civ = p.flag.startsWith("civ:") ? E.CIV[p.flag.slice(4)] : null; const city = p.flag.startsWith("city:") ? (E.CITY[p.flag.slice(5)] || LIMITED.find(l => l.id === p.flag.slice(5)) || SPECIALS.find(x => x.id === p.flag.slice(5))) : null;
           ctx.fillStyle = civ?.color || city?.color || "#ddd"; ctx.fillRect(-w / 2, -h / 2, w, h); ctx.fillStyle = "#fff"; ctx.font = `bold ${10 * big}px sans-serif`; ctx.textAlign = "center"; ctx.fillText(civ?.emblem || city?.glyph || "★", 0, 4 * big); }
         ctx.strokeStyle = "#1b1b2f"; ctx.lineWidth = 1.5; ctx.strokeRect(-w / 2, -h / 2, w, h);
       }

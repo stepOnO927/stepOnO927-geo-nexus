@@ -13,7 +13,8 @@ import { HEROES, MONSTERS, RIVAL_LINES } from "../content";
 import { CITY_NAME } from "../content2";
 import { HIDDEN } from "../metadata";
 import { LIMITED } from "../content6";
-const HIDDEN_NAME = Object.fromEntries([...HIDDEN.map(h => [h.id, h.name]), ...LIMITED.map(l => [l.id, l.name])]) as Record<string, [string, string]>;
+import { SPECIALS } from "../content7";
+const HIDDEN_NAME = Object.fromEntries([...HIDDEN.map(h => [h.id, h.name]), ...LIMITED.map(l => [l.id, l.name]), ...SPECIALS.map(x => [x.id, x.name])]) as Record<string, [string, string]>;
 import { asset, loadMeta, BY_ID, type Meta } from "../../core/data";
 import { getProfile } from "../../core/store";
 import { useLang } from "../../ui/common";
@@ -23,6 +24,11 @@ import { fx } from "../../core/fx";
 import { CountryChar, Monster, FlagFace, type Pose } from "./Char";
 import { RosterPanel, GearPanel, CitiesPanel, RankPanel, MorePanel } from "./Panels";
 import { BagPanel } from "./Bag";
+import { drainPending } from "../../classic/store";
+import { AssetsPanel } from "./Assets";
+import { assetRates } from "../assets";
+import { fmtBig, fin } from "../../core/bignum";
+import { getSettings } from "../../core/store";
 import { GachaPanel } from "./Gacha";
 import { BossPanel } from "./BossUI";
 import { RacePanel } from "./RaceUI";
@@ -39,15 +45,17 @@ export const useGame = () => useContext(GameCtx)!;
 export type BannerT = { kind: "overtake" | "info" | "unlock"; id?: string; text: string; sub?: string };
 
 export function fmtMoney(m: number, lang: "zh" | "en") {
-  // GDP in millions of USD
-  const v = m * 1e6;
+  // GDP in millions of USD — very large values go through the big-number formatter (never Infinity / NaN)
+  const v = fin(m) * 1e6; const st = getSettings().numStyle || "short";
+  if (st !== "short" || v >= 1e15) return (lang === "en" ? "$" : "") + fmtBig(v, lang, st);
   if (lang === "zh") { if (v >= 1e12) return `${(v / 1e12).toFixed(2)} 万亿`; if (v >= 1e8) return `${(v / 1e8).toFixed(2)} 亿`; if (v >= 1e4) return `${(v / 1e4).toFixed(1)} 万`; return v.toFixed(0); }
   if (v >= 1e12) return `$${(v / 1e12).toFixed(2)}T`; if (v >= 1e9) return `$${(v / 1e9).toFixed(2)}B`; if (v >= 1e6) return `$${(v / 1e6).toFixed(2)}M`; return `$${(v / 1e3).toFixed(0)}K`;
 }
-export function fmtNum(n: number) {
-  if (n < 1e4) return Math.floor(n).toLocaleString();
-  const u = ["K", "M", "B", "T", "Qa", "Qi", "Sx"]; let i = -1; while (n >= 1000 && i < u.length - 1) { n /= 1000; i++; }
-  return `${n.toFixed(n < 10 ? 2 : n < 100 ? 1 : 0)}${u[i]}`;
+/** Compact number (K/M/B/T/Qa/Qi… then scientific). Follows the global number-style setting. */
+export function fmtNum(n: number | bigint) {
+  const st = getSettings().numStyle || "short";
+  if (typeof n === "number") { n = fin(n); if (st === "short" && Math.abs(n) < 1e4) return Math.floor(n).toLocaleString(); }
+  return fmtBig(n, "en", st);
 }
 export const hname = (id: string, lang: "zh" | "en") => (HIDDEN_NAME[id] ? HIDDEN_NAME[id][lang === "zh" ? 0 : 1] : CITY_NAME[id] ? CITY_NAME[id][lang === "zh" ? 0 : 1] : E.CIV[id] ? E.CIV[id].name[lang === "zh" ? 0 : 1] : BY_ID[id] ? (lang === "zh" ? BY_ID[id].zh : BY_ID[id].en) : id);
 
@@ -55,7 +63,7 @@ function loadSave(): E.Save | null {
   try { const x = localStorage.getItem(E.SAVE_KEY); return x ? E.validate(JSON.parse(x)) : null; } catch { return null; }
 }
 
-type Tab = "battle" | "world" | "dev" | "team" | "heroes" | "civs" | "gear" | "gacha" | "bag" | "cities" | "boss" | "race" | "rank" | "more";
+type Tab = "battle" | "world" | "dev" | "team" | "heroes" | "civs" | "gear" | "gacha" | "bag" | "assets" | "cities" | "boss" | "race" | "rank" | "more";
 
 export default function GdpApp() {
   const { L, lang } = useLang();
@@ -81,6 +89,7 @@ export default function GdpApp() {
     const p = getProfile(); const rng = E.rngOf(s);
     const k = E.syncKnowledge(s, p.correct, p.achievements, rng);
     if (k.granted.includes("oneSweep")) banner({ kind: "unlock", text: L("一刀切武器已解锁", "One Sweep weapon unlocked"), sub: L("来自主游戏的“一刀切”成就", "From your ONE SWEEP achievement") });
+    { const n = drainPending(s); if (n) banner({ kind: "unlock", text: L(`经典模式奖励已到账 ×${n}`, `Classic rewards delivered ×${n}`), sub: L("段位、每日挑战与成就奖励", "Rank, daily and achievement rewards") }); }
     const dg = E.claimDailyGems(s); if (dg) banner({ kind: "unlock", text: L(`每日补给 💎 +${dg}`, `Daily supply 💎 +${dg}`), sub: L("每天登录可领取一次宝石", "Gems once per day") });
     E.refreshBosses(s); save();
   }, [!!s, !!world]);
@@ -104,6 +113,7 @@ export default function GdpApp() {
         const lead = s.team.slots.find(Boolean) || s.leader;
         const { econ } = E.heroMods(s, lead);
         const inc = E.cityIncome(s, econ) * dt; s.res.treasury += inc; lv.earnedT += inc;
+        { const ar = assetRates(s); if (ar.gdp || ar.mats || ar.gold) { s.res.gdp += ar.gdp * dt; s.res.mats += ar.mats * dt; s.res.gold += ar.gold * dt; lv.earnedG += ar.gdp * dt; } }
         if (lv.spawnAt) { if (now >= lv.spawnAt) live.current = spawn(lv); }
         else {
           lv.war.tick(dt);
@@ -154,7 +164,7 @@ export default function GdpApp() {
   if (!world || !meta) return <div className="gdp"><div className="gdp-loading">{L("正在印钞……", "Printing money…")}</div></div>;
   if (!s) return <StarterPick world={world} onPick={id => { const ns = E.newSave(id, world); setS(ns); localStorage.setItem(E.SAVE_KEY, JSON.stringify(ns)); }} />;
 
-  const tabs: [Tab, string, string][] = [["battle", "⚔️", L("战斗", "Battle")], ["world", "🌏", L("世界", "World")], ["dev", "🧪", L("发展", "Develop")], ["team", "🛡️", L("小队", "Squad")], ["heroes", "🧍", L("角色", "Heroes")], ["civs", "🏺", L("文明", "Civs")], ["gear", "🏛️", L("装备", "Gear")], ["gacha", "🎰", L("召唤", "Summon")], ["bag", "🎒", L("背包", "Bag")], ["cities", "🏙️", L("城市", "Cities")], ["boss", "👹", L("Boss", "Bosses")], ["race", "⌨️", "GDP RACE"], ["rank", "🏆", L("排行", "Ranking")], ["more", "☰", L("更多", "More")]];
+  const tabs: [Tab, string, string][] = [["battle", "⚔️", L("战斗", "Battle")], ["world", "🌏", L("世界", "World")], ["dev", "🧪", L("发展", "Develop")], ["team", "🛡️", L("小队", "Squad")], ["heroes", "🧍", L("角色", "Heroes")], ["civs", "🏺", L("文明", "Civs")], ["gear", "🏛️", L("装备", "Gear")], ["gacha", "🎰", L("召唤", "Summon")], ["bag", "🎒", L("背包", "Bag")], ["assets", "🏬", L("总部", "HQ")], ["cities", "🏙️", L("城市", "Cities")], ["boss", "👹", L("Boss", "Bosses")], ["race", "⌨️", "GDP RACE"], ["rank", "🏆", L("排行", "Ranking")], ["more", "☰", L("更多", "More")]];
   const rank = E.leaderboard(s, world).findIndex(r => r.player) + 1;
   const bossReady = Object.values(s.bosses).reduce((a, b) => a + b.charges, 0);
   return (
@@ -186,6 +196,7 @@ export default function GdpApp() {
           {tab === "gear" && <GearPanel />}
           {tab === "gacha" && <GachaPanel />}
           {tab === "bag" && <BagPanel />}
+          {tab === "assets" && <AssetsPanel />}
           {tab === "cities" && <CitiesPanel />}
           {tab === "boss" && <BossPanel />}
           {tab === "race" && <RacePanel />}

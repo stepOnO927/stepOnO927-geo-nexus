@@ -146,7 +146,9 @@ CHARS = ["NRU", "TUV", "DMA", "KIR", "MDV", "NOR", "MNG", "CHL", "NLD", "CAN", "
          "FJI", "JAM", "CUB", "KEN", "ETH", "IRL", "FIN", "GRC", "PRT", "PER", "COL", "MAR", "PHL", "PAK", "NZL",
          "SWE", "POL", "VNM", "THA", "MYS", "QAT", "SAU", "ARE",
          # roster expansion II (83 countries)
-         "BTN", "URY", "TUN", "GHA", "BOL", "ECU", "KHM", "NPL", "BGD", "OMN", "LKA", "UZB", "TZA", "HUN", "CZE", "DNK", "BEL", "KAZ", "MDG", "AUT"]
+         "BTN", "URY", "TUN", "GHA", "BOL", "ECU", "KHM", "NPL", "BGD", "OMN", "LKA", "UZB", "TZA", "HUN", "CZE", "DNK", "BEL", "KAZ", "MDG", "AUT",
+         # CLASSIC II rank rewards
+         "MLT", "ALB"]
 bodies = {}
 ATOLLS = {"TUV": 15, "KIR": 30, "MDV": 30, "MHL": 30}  # Funafuti, Tarawa, North Malé, Majuro atolls
 for cid in CHARS:
@@ -343,6 +345,14 @@ for f in load(f"{HB}/world_1960.geojson")["features"]:
     if f["properties"].get("NAME") == "USSR":
         gg = f["geometry"]; _ussr += gg["coordinates"] if gg["type"] == "MultiPolygon" else [gg["coordinates"]]
 w["bodies"]["X_USSR"] = outline(_ussr, keep_km=9000, min_frac=0.01, eps=0.6); w["faces"]["X_USSR"] = face(w["bodies"]["X_USSR"])
+# CLASSIC II historical rank characters (historical-basemaps, GPL-3.0)
+for _id, _fn, _nm, _km in [("X_YUGO", "world_1960", "Yugoslavia", 1500), ("X_GEREMP", "world_1914", "German Empire", 1500), ("X_BRIT", "world_1914", "United Kingdom of Great Britain and Ireland", 1200)]:
+    _p = []
+    for f in load(f"{HB}/{_fn}.geojson")["features"]:
+        if f["properties"].get("NAME") == _nm:
+            gg = f["geometry"]; _p += gg["coordinates"] if gg["type"] == "MultiPolygon" else [gg["coordinates"]]
+    assert _p, _id
+    w["bodies"][_id] = outline(_p, keep_km=_km, min_frac=0.01, eps=0.6); w["faces"][_id] = face(w["bodies"][_id])
 json.dump(w, open(os.path.join(OUT, "world.json"), "w"), ensure_ascii=False, separators=(",", ":"))
 json.dump({"license": "GPL-3.0 (derived from aourednik/historical-basemaps)", "civs": civ_out}, open(os.path.join(OUT, "civs.json"), "w"), ensure_ascii=False, separators=(",", ":"))
 print("stats", len(stats), "non-uniform:", {k: (v["year"], v["src"][:12]) for k, v in stats.items() if not v["uniform"]})

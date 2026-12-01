@@ -18,7 +18,7 @@ jobs:
       - uses: oven-sh/setup-bun@v2
       - run: bun install --production
       - name: Unit tests (main game + GDP WARS simulations)
-        run: bun test tests/core.test.ts tests/gdp.test.ts tests/war.test.ts tests/stages.test.ts
+        run: bun test tests/core.test.ts tests/gdp.test.ts tests/war.test.ts tests/stages.test.ts tests/classic.test.ts
       - name: Build static site
         run: bash scripts/build.sh
       - uses: actions/configure-pages@v5

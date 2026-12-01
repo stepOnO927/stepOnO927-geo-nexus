@@ -175,7 +175,7 @@ test("§11 boss fights: switch the controlled character; ultimates are manual", 
 
 test("§12 content: 12 city characters, 15 required civilisations (+1), each fully specified; civ outlines use one dataset year", () => {
   for (const id of ["C_DXB", "C_HKG", "C_IST", "C_LAS", "C_MCO", "C_MFM", "C_NYC", "C_REK", "C_SHA", "C_TYO", "C_VAT", "C_VCE"]) expect(CITY_CHARS.some(c => c.id === id)).toBe(true);
-  expect(CITY_CHARS.length).toBe(43); expect(HEROES.length).toBe(83);
+  expect(CITY_CHARS.length).toBe(43); expect(HEROES.length).toBe(85);
   const need = ["ROM", "CAR", "KHW", "HAN", "TANG", "BYZ", "MAC", "SAS", "EGY", "MON", "MING", "INC", "AZT", "DAL", "XIA"];
   for (const id of need) expect(CIVS.some(c => c.id === id)).toBe(true);
   for (const c of CIVS) { expect(c.passive.flag && c.skill.fx.length && c.summon && c.awaken.flag).toBeTruthy(); expect(c.era[0]).toMatch(/疆域/); }
