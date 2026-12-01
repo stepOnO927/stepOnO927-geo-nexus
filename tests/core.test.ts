@@ -125,3 +125,40 @@ test("normalize", () => {
   expect(normalize("  The Gambia ")).toBe("gambia");
   expect(normalize("São Tomé and Príncipe")).toBe("sao tome and principe");
 });
+
+// ── Capital Strike ──
+import { capitalScoreTenths, capitalScore, capitalExplain } from "../src/core/score";
+import { helpHints } from "../src/core/hints";
+test("capital curve anchors", () => {
+  const s = (km: number) => capitalScoreTenths(km * 10) / 10;
+  expect(s(0)).toBe(1000); expect(s(10)).toBe(1000); expect(s(50)).toBe(900); expect(s(100)).toBe(800);
+  expect(s(250)).toBe(600); expect(s(500)).toBe(400); expect(s(1000)).toBe(200); expect(s(2000)).toBe(0); expect(s(8000)).toBe(0);
+});
+test("capital: closer is always strictly better between 10 and 2000 km", () => {
+  for (let km = 10; km < 2000; km++) expect(capitalScoreTenths(km * 10)).toBeGreaterThan(capitalScoreTenths((km + 1) * 10));
+  expect(capitalScoreTenths(9550)).not.toBe(capitalScoreTenths(9560));
+  let prev = Infinity;
+  for (let t = 0; t <= 21000; t++) { const v = capitalScoreTenths(t); expect(v).toBeLessThanOrEqual(prev); prev = v; }
+});
+test("capital explain matches score", () => {
+  expect(capitalExplain(9555)).toContain(`= ${(capitalScore(955.5).scoreTenths / 10).toFixed(1)}`);
+  expect(capitalExplain(50)).toContain("1000.0");
+});
+test("capital coordinates exist for all 195 and sit near their country", () => {
+  const caps = JSON.parse(readFileSync("public/data/capitals.json", "utf8"));
+  expect(meta.countries.every((c: any) => Array.isArray(caps[c.id]))).toBe(true);
+  // Beijing, Paris, Washington sanity
+  expect(distanceKm(caps.CHN, [116.4, 39.9])).toBeLessThan(30);
+  expect(distanceKm(caps.FRA, [2.35, 48.86])).toBeLessThan(15);
+  expect(distanceKm(caps.USA, [-77.03, 38.9])).toBeLessThan(15);
+  for (const c of ["DEU", "JPN", "BRA", "EGY", "AUS"]) {
+    const g = geo(c); expect(nearestToTerritory(g, caps[c]).km).toBeLessThan(5);
+  }
+});
+test("help hints never contain the answer name", () => {
+  for (const c of meta.countries.slice(0, 60)) {
+    const h = helpHints(c, meta.countries, false);
+    expect(h.length).toBeGreaterThanOrEqual(3);
+    for (const x of h) { expect(x.zh.includes(c.zh)).toBe(false); expect(x.en.toLowerCase().includes(c.en.toLowerCase())).toBe(false); }
+  }
+});

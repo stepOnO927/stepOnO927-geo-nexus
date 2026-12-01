@@ -46,3 +46,10 @@ export function loadHiRes(id: string) {
 }
 export const flagUrl = (code: string) => asset(`flags/${code}.svg`);
 export const name = (c: { en: string; zh: string }, lang: "zh" | "en") => (lang === "zh" ? c.zh : c.en);
+
+/** Capital coordinates [lon, lat, source name] — Natural Earth 10m populated places (scripts/build_capitals.py). */
+let capP: Promise<Record<string, [number, number, string]>> | null = null;
+export function loadCapitals() {
+  if (!capP) capP = fetch(asset("data/capitals.json")).then(r => r.json());
+  return capP;
+}

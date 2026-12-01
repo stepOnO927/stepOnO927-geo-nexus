@@ -166,7 +166,7 @@ const hudFound = async p => (await p.locator('.hud-item').first().innerText()).s
 // 7. Every home button / mode reachable and playable start
 {
   const p = await page();
-  const modes = ['/domination', '/flags', '/unknown', '/precision', '/chains', '/silhouette', '/capitals', '/higher', '/duel', '/review', '/profile', '/about', '/settings'];
+  const modes = ['/domination', '/flags', '/unknown', '/precision', '/capital-strike', '/chains', '/silhouette', '/capitals', '/higher', '/duel', '/review', '/profile', '/about', '/settings'];
   for (const m of modes) {
     await go(p, m);
     const startBtn = p.locator('.btn.primary.big').first();
@@ -258,6 +258,58 @@ const hudFound = async p => (await p.locator('.hud-item').first().innerText()).s
   ok('Precision Duel: hidden pins, simultaneous reveal, P1 (closer) wins', (await p.locator('.duel-winner').innerText()).includes('P1'), await p.locator('.duel-score').innerText());
   const prof = await p.evaluate(() => JSON.parse(localStorage.getItem('geonexus.profile.v1')));
   ok('Achievements from real events (UNTOUCHABLE etc.) recorded', Object.keys(prof.achievements).length >= 1, Object.keys(prof.achievements).join(','));
+  await p.context().close();
+}
+
+// 10. Global Domination: PAUSE freezes the clock + hides map; HELP points at an unfound target
+{
+  const p = await page();
+  await go(p, '/domination'); await p.click('text=开始任务'); await p.waitForSelector('.map-svg path.cty');
+  await p.fill('textarea', '中国 日本'); await p.keyboard.press('Enter'); await p.waitForTimeout(300);
+  await p.click('[data-act=pause]'); await p.waitForSelector('.pause-overlay');
+  const clk = async () => (await p.locator('.hud-item').nth(3).innerText()).split('\n')[0];
+  const t1 = await clk(); await p.waitForTimeout(2300); const t2 = await clk();
+  const disabled = await p.locator('textarea').isDisabled();
+  ok('Pause: clock frozen, input disabled, map covered', t1 === t2 && disabled, `${t1} → ${t2}`);
+  await p.screenshot({ path: `${SHOTS}/dom-pause.png` });
+  await p.keyboard.press('Escape'); await p.waitForTimeout(2200);
+  const t3 = await clk();
+  ok('Resume (Esc): clock runs again from where it stopped', t3 !== t2 && (await p.locator('.pause-overlay').count()) === 0, `${t2} → ${t3}`);
+  await p.click('[data-act=help]'); await p.waitForSelector('.help-panel');
+  const hints = await p.locator('.help-panel li').count();
+  const beacon = await p.locator('.hint-beacon').count();
+  await p.click('[data-act=reveal]'); const id = await p.locator('.help-ans').getAttribute('data-ans');
+  const name = (await p.locator('.help-ans').innerText()).trim();
+  ok('Help: unfound target with hints + map beacon', hints >= 4 && beacon === 1 && id !== 'CHN' && id !== 'JPN', `${name} · ${hints} hints`);
+  await p.screenshot({ path: `${SHOTS}/dom-help.png` });
+  await p.fill('textarea', name); await p.keyboard.press('Enter'); await p.waitForTimeout(300);
+  ok('Help target typed → found, panel closes', (await hudFound(p)) === '3' && (await p.locator('.help-panel').count()) === 0, await hudFound(p));
+  await p.click('text=放弃'); await p.waitForSelector('.results', { timeout: 5000 });
+  ok('Results list help usage', /求助/.test(await p.locator('.results').innerText()));
+  await p.context().close();
+}
+
+// 11. Capital Strike: closer to the capital scores more, 0.1 precision
+{
+  const p = await page();
+  const caps = JSON.parse(fs.readFileSync(new URL('../public/data/capitals.json', import.meta.url)));
+  const byCapZh = Object.fromEntries(meta.countries.map(c => [c.id, c]));
+  await go(p, '/capital-strike'); await p.click('text=开始'); await p.waitForSelector('.map-svg');
+  const scores = [];
+  for (let k = 0; k < 5; k++) {
+    const id = await p.locator('.target-name b').getAttribute('data-target');
+    const [lon, lat] = caps[id];
+    const off = [0, 0.3, 1.5, 4, 12][k]; // degrees of latitude away from the capital
+    await p.evaluate(ll => window.__gnMap.pick(ll), [lon, Math.max(-85, Math.min(85, lat + off))]);
+    await p.click('.answer-bar .btn'); await p.waitForSelector('.strike-result');
+    scores.push(parseFloat((await p.locator('.strike-result .pts').innerText()).replace('+', '')));
+    if (k === 2) await p.screenshot({ path: `${SHOTS}/capital-strike.png` });
+    await p.click('.strike-result .btn');
+  }
+  await p.waitForSelector('.results');
+  const mono = scores.every((s, i) => i === 0 || s < scores[i - 1]);
+  ok('Capital Strike: exact pin = 1000, farther = strictly less', scores[0] === 1000 && mono, scores.join(' > '));
+  await p.screenshot({ path: `${SHOTS}/capital-strike-results.png` });
   await p.context().close();
 }
 

@@ -410,3 +410,21 @@ input[type=range] { width: 100%; accent-color: var(--cyan); }
   .home-nav { flex-direction: column; gap: 8px; }
   .tb-right { min-width: 0; }
 }
+
+/* ── Domination: pause + help ── */
+.pause-overlay { position: absolute; inset: 0; z-index: 8; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 14px; background: rgba(4, 6, 12, .97); backdrop-filter: blur(6px); }
+.pause-title { font: 800 clamp(28px, 5vw, 52px) var(--mono); letter-spacing: .3em; color: var(--cyan); text-shadow: 0 0 22px rgba(34, 230, 255, .5); }
+.pause-sub { font: 15px var(--mono); color: var(--muted); }
+.help-panel { position: absolute; right: 12px; top: 12px; z-index: 6; width: min(360px, calc(100% - 24px)); background: rgba(8, 14, 28, .96); border: 1px solid var(--gold); border-radius: 10px; padding: 10px 12px; box-shadow: 0 0 24px rgba(255, 201, 77, .18); animation: drop .3s; }
+.help-head { display: flex; justify-content: space-between; align-items: center; color: var(--gold); font: 12px var(--mono); letter-spacing: .08em; }
+.help-body { display: flex; gap: 10px; margin: 8px 0; align-items: flex-start; }
+.help-flag { width: 64px; border: 1px solid var(--line2); border-radius: 3px; flex: none; }
+.help-body ul { margin: 0; padding-left: 16px; font-size: 13px; line-height: 1.55; }
+.help-foot { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+.help-ans { color: var(--gold); font-size: 16px; }
+.btn.sm { padding: 3px 8px; font-size: 12px; }
+.cty.hinted { fill: rgba(255, 201, 77, .28); animation: hintpulse 1.2s ease-in-out infinite; }
+.hint-beacon circle { fill: var(--gold); opacity: .9; vector-effect: non-scaling-stroke; pointer-events: none; }
+.hint-beacon .ring { fill: none; stroke: var(--gold); stroke-width: 2; transform-box: fill-box; transform-origin: center; animation: ripple 1.4s ease-out infinite; }
+@keyframes hintpulse { 50% { fill: rgba(255, 201, 77, .55); } }
+.cap-dot { fill: var(--gold); stroke: #000; stroke-width: 1; vector-effect: non-scaling-stroke; }

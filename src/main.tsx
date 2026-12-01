@@ -12,6 +12,7 @@ import { Loading } from "./ui/common";
 import Flags from "./modes/Flags";
 import Unknown from "./modes/Unknown";
 import Precision from "./modes/Precision";
+import CapitalStrike from "./modes/CapitalStrike";
 import Chains from "./modes/Chains";
 import Silhouette from "./modes/Silhouette";
 import Capitals from "./modes/Capitals";
@@ -50,6 +51,7 @@ function App() {
     case "flags": page = <Flags key={route} pool={q.pool} />; break;
     case "unknown": page = <Unknown />; break;
     case "precision": page = <Precision key={route} daily={q.daily === "1"} pool={q.pool} />; break;
+    case "capital-strike": page = <CapitalStrike key={route} />; break;
     case "chains": page = <Chains />; break;
     case "silhouette": page = <Silhouette />; break;
     case "capitals": page = <Capitals key={route} pool={q.pool} />; break;

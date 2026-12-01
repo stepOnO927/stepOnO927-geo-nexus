@@ -75,3 +75,38 @@ export function chainScore(hops: number, shortest: number, wrong: number, second
   const s = 1000 - 150 * Math.max(0, hops - shortest) - 50 * wrong - 2 * Math.max(0, Math.floor(seconds) - 30);
   return Math.max(0, s);
 }
+
+/** Capital Strike curve (km from the capital point → points). Capitals are points, not areas,
+ *  so anything within CAPITAL_HIT_KM (a metro-area radius) counts as a direct hit = 1000. */
+export const CAPITAL_HIT_KM = 10;
+export const CAPITAL_CURVE: [number, number][] = [
+  [10, 1000], [50, 900], [100, 800], [250, 600], [500, 400], [1000, 200], [2000, 0],
+];
+// Minimum slope inside (10, 2000) km is 0.2 point per km, so two whole-km distances
+// (e.g. 956 vs 955 km) always differ by at least 0.2 point.
+
+/** Score in tenths for a distance (in tenths of a km) to the capital. */
+export function capitalScoreTenths(dTenths: number): number {
+  const c = CAPITAL_CURVE;
+  if (dTenths <= c[0][0] * 10) return 10000;
+  if (dTenths >= c[c.length - 1][0] * 10) return 0;
+  for (let i = 0; i < c.length - 1; i++) {
+    const [d0, s0] = c[i], [d1, s1] = c[i + 1];
+    if (dTenths <= d1 * 10) return divRound(s0 * 10 * (d1 - d0) + (s1 - s0) * (dTenths - d0 * 10), d1 - d0);
+  }
+  return 0;
+}
+export function capitalScore(km: number) {
+  const t = kmToTenths(km);
+  return { distTenths: t, scoreTenths: capitalScoreTenths(t) };
+}
+export function capitalExplain(distTenths: number): string {
+  const d = distTenths / 10, c = CAPITAL_CURVE;
+  if (d <= c[0][0]) return `${d.toFixed(1)} km ≤ ${c[0][0]} km → 1000.0`;
+  if (d >= c[c.length - 1][0]) return `${d.toFixed(1)} km ≥ ${c[c.length - 1][0]} km → 0.0`;
+  for (let i = 0; i < c.length - 1; i++) {
+    const [d0, s0] = c[i], [d1, s1] = c[i + 1];
+    if (d <= d1) return `${s0} − ${s0 - s1}×(${d.toFixed(1)} − ${d0})/${d1 - d0} = ${(capitalScoreTenths(distTenths) / 10).toFixed(1)}`;
+  }
+  return "";
+}

@@ -11,6 +11,7 @@ export const MODES: { code: string; path: string; name: string; zh: string; desc
   { code: "02", path: "/flags", name: "FLAG INTELLIGENCE", zh: "国旗情报", desc: ["五级难度 · 相似旗帜专项", "5 tiers · look-alike flags"], icon: "flag" },
   { code: "03", path: "/unknown", name: "UNKNOWN NATION", zh: "这是哪个国家？", desc: ["逐条解锁情报，越早答越高分", "Clues unlock over time — guess early"], icon: "intel" },
   { code: "04", path: "/precision", name: "PRECISION STRIKE", zh: "精确定位", desc: ["无边界地图上精确落点", "Pin countries on a borderless map"], icon: "target" },
+  { code: "05", path: "/capital-strike", name: "CAPITAL STRIKE", zh: "首都定位", desc: ["在地图上点出首都，越近分越高", "Pin the capital — closer scores more"], icon: "star" },
   { code: "06", path: "/chains", name: "BORDER CHAINS", zh: "边境连锁", desc: ["用陆地邻国连出一条路线", "Build a land route of neighbours"], icon: "chain" },
   { code: "07", path: "/silhouette", name: "SILHOUETTE", zh: "国家剪影", desc: ["只看轮廓，旋转也认得出", "Identify the outline, even rotated"], icon: "shape" },
   { code: "08", path: "/capitals", name: "CAPITAL PROTOCOL", zh: "首都协议", desc: ["国家⇄首都 · 限时连击 · 易混专项", "Country⇄capital · blitz · confusables"], icon: "star" },
