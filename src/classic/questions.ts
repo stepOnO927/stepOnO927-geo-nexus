@@ -5,16 +5,18 @@ import { shuffle, type Rng } from "../core/rng";
 import { distanceKm, type LonLat } from "../core/geo";
 import { countryIndex, capitalIndex, NameIndex, normalize } from "../core/parse";
 import type { Bank } from "./bank";
+import { geoBounds } from "d3-geo";
 
 export type QType = "flag" | "flagSpot" | "capital" | "shape" | "slice" | "mapName" | "admin1" | "coords" | "coordsRev" | "hist" | "era"
-  | "common" | "sort" | "border" | "sweep" | "memory" | "longName" | "chain" | "route" | "describe";
+  | "common" | "sort" | "border" | "sweep" | "memory" | "longName" | "chain" | "route" | "describe" | "coa" | "sat";
 export type Cat = "name" | "flag" | "capital" | "locate" | "describe" | "nature" | "history" | "admin" | "econ";
 export type Tx = [string, string];
 export interface Opt { id: string; label: Tx; flag?: string }
 export type Visual =
   | { k: "flag"; flag: string } | { k: "shape"; id: string } | { k: "slice"; id: string; seed: number }
   | { k: "map"; ids: string[]; zoom?: string[]; labels?: boolean } | { k: "admin"; country: string; id: string }
-  | { k: "coords"; ll: LonLat } | { k: "hist"; polity: string } | { k: "border"; a: string; b: string } | { k: "text" } | { k: "flags"; opts: string[] };
+  | { k: "coords"; ll: LonLat } | { k: "hist"; polity: string } | { k: "border"; a: string; b: string } | { k: "text" } | { k: "flags"; opts: string[] }
+  | { k: "img"; url: string; alt: Tx; credit: Tx; link: string; ratio: number; night?: boolean };
 export type Kind = "pick" | "type" | "pin" | "order" | "sweep" | "route" | "latlon";
 export interface Q {
   type: QType; kind: Kind; diff: number; cat: Cat; prompt: Tx; visual: Visual; explain: Tx; src: string;
@@ -38,6 +40,7 @@ export const TYPE_INFO: Record<QType, { zh: string; en: string; cat: Cat }> = {
   sort: { zh: "地理排序", en: "Ranking", cat: "econ" }, border: { zh: "边界侦探", en: "Border detective", cat: "locate" }, sweep: { zh: "地图排雷", en: "Map sweeper", cat: "locate" },
   memory: { zh: "全球记忆", en: "Global memory", cat: "locate" }, longName: { zh: "极限长名称", en: "Long names", cat: "name" }, chain: { zh: "国家接龙", en: "Name chain", cat: "name" },
   route: { zh: "环球旅行", en: "World trip", cat: "locate" }, describe: { zh: "国家描述", en: "Country profile", cat: "describe" },
+  coa: { zh: "国徽档案", en: "Coat-of-arms archive", cat: "flag" }, sat: { zh: "卫星侦察", en: "Satellite recon", cat: "locate" },
 };
 
 // ---------------- helpers ----------------
@@ -67,7 +70,22 @@ export function indexes(b: Bank) { let v = IDX.get(b); if (!v) { v = { country: 
 
 // ---------------- generators ----------------
 type Gen = (b: Bank, rng: Rng, d: number) => Q | null;
-const SRC = { countries: "countries", flags: "flags", geometry: "geometry", admin1: "admin1", history: "history", gdppc: "gdppc", currency: "currency", seas: "seas" };
+const SRC = { countries: "countries", flags: "flags", geometry: "geometry", admin1: "admin1", history: "history", gdppc: "gdppc", currency: "currency", seas: "seas", coa: "coa", sat: "sat" };
+
+/** NASA GIBS WMS (EPSG:4326). Public-domain imagery, loaded by the player's browser. */
+export function gibsUrl(b: [number, number, number, number], night = false, w = 640, h = 480): string {
+  const layer = night ? "VIIRS_Black_Marble&TIME=2016-01-01" : "BlueMarble_NextGeneration";
+  return `https://gibs.earthdata.nasa.gov/wms/epsg4326/best/wms.cgi?SERVICE=WMS&REQUEST=GetMap&VERSION=1.1.1&SRS=EPSG:4326&FORMAT=image/jpeg&WIDTH=${w}&HEIGHT=${h}&LAYERS=${layer}&BBOX=${b.map(v => v.toFixed(3)).join(",")}`;
+}
+/** Expand a [w,s,e,n] box to 4:3 (in degrees, latitude-corrected) with a margin. */
+export function frame43(bb: [number, number, number, number], margin = 0.18): [number, number, number, number] {
+  let [w, s, e, n] = bb; const k = Math.cos(((s + n) / 2) * Math.PI / 180) || 1;
+  let cx = (w + e) / 2, cy = (s + n) / 2, hw = ((e - w) / 2) * (1 + margin), hh = ((n - s) / 2) * (1 + margin);
+  hw = Math.max(hw, 0.6); hh = Math.max(hh, 0.45);
+  if (hw * k / hh < 4 / 3) hw = (hh * 4 / 3) / k; else hh = (hw * k) * 3 / 4;
+  return [Math.max(-180, cx - hw), Math.max(-90, cy - hh), Math.min(180, cx + hw), Math.min(90, cy + hh)];
+}
+const SAT_CREDIT: Tx = ["NASA Earth Observatory / NASA GIBS（公有领域）", "NASA Earth Observatory / NASA GIBS (public domain)"];
 
 const G: Record<QType, Gen> = {
   flag(b, rng, d) {
@@ -251,6 +269,36 @@ const G: Record<QType, Gen> = {
     return { type: "describe", kind: d >= 4 ? "type" : "pick", diff: d, cat: "describe", prompt: [`根据描述猜国家：${facts.join(" · ")}`, `Guess the country: ${factsEn.join(" · ")}`], visual: { k: "text" },
       options: d >= 4 ? undefined : opts(b, [c.id, ...distract(b, c.id, 3, rng, Math.min(5, d + 1))], rng), answer: c.id, valid: [c.id], index: "country",
       explain: [`${c.zh}。`, `${c.en}.`], src: SRC.countries, mastery: [{ id: c.id, cat: "describe" }] };
+  },
+  coa(b, rng, d) {
+    const have = new Set(b.coa.map(x => x.id)); if (!have.size) return null;
+    const c = pick(pool(b, d, x => have.has(x.id)), rng); const a = b.coa.find(x => x.id === c.id)!; const typed = d >= 5;
+    const credit: Tx = [`${a.author ? a.author + " · " : ""}${a.lic} · Wikimedia Commons`, `${a.author ? a.author + " · " : ""}${a.lic} · Wikimedia Commons`];
+    return { type: "coa", kind: typed ? "type" : "pick", diff: d, cat: "flag", prompt: ["这是哪个国家的国徽 / 国家纹章？", "Whose coat of arms / national emblem is this?"],
+      visual: { k: "img", url: a.thumb, alt: ["国徽", "Coat of arms"], credit, link: a.page, ratio: a.h / a.w },
+      options: typed ? undefined : opts(b, [c.id, ...distract(b, c.id, 3, rng, d).filter(x => x !== c.id)], rng), answer: c.id, valid: [c.id], index: "country",
+      explain: [`${c.zh}的国徽（文件：${a.file}）。`, `The arms / emblem of ${c.en} (file: ${a.file}).`], src: SRC.coa, mastery: [{ id: c.id, cat: "flag" }] };
+  },
+  sat(b, rng, d) {
+    const useLm = b.sat.length >= 4 && (d >= 2 ? rng() < 0.55 : rng() < 0.3);
+    if (useLm) {
+      const L = pick(b.sat, rng); const C = by(b)[L.c]; if (!C) return null;
+      const typed = d >= 4; const night = !!L.night;
+      const others = shuffle(b.sat.filter(x => x.id !== L.id), rng).slice(0, 3);
+      return { type: "sat", kind: typed ? "type" : "pick", diff: d, cat: "locate",
+        prompt: typed ? [night ? "夜间卫星侦察：这片区域主要属于哪个国家？" : "卫星侦察：这片区域（中心）属于哪个国家？", night ? "Night recon: which country is this mostly?" : "Satellite recon: which country is at the centre of this view?"] : [night ? "夜间卫星侦察：这是哪里？" : "卫星侦察：这是哪里？", night ? "Night recon: where is this?" : "Satellite recon: where is this?"],
+        visual: { k: "img", url: gibsUrl(frame43(L.b, 0.05), night), alt: ["卫星图", "Satellite image"], credit: SAT_CREDIT, link: "https://earthobservatory.nasa.gov/features/BlueMarble", ratio: 0.75, night },
+        options: typed ? undefined : shuffle([L, ...others], rng).map(x => ({ id: "L:" + x.id, label: [x.zh, x.en] as Tx })), answer: typed ? L.c : "L:" + L.id, valid: [L.c, ...(L.alt || [])], index: typed ? "country" : undefined,
+        explain: [`${L.zh}（${C.zh}）。${L.fact[0]}`, `${L.en} (${C.en}). ${L.fact[1]}`], src: SRC.sat, mastery: [{ id: L.c, cat: "locate" }] };
+    }
+    const c = pick(pool(b, d, x => !!b.feat[x.id] && x.area > (d >= 4 ? 8000 : 25000)), rng); const f = b.feat[c.id];
+    const [[w, s], [e, n]] = geoBounds(f.g as any) as [[number, number], [number, number]];
+    if (!(e > w) || e - w > 70 || n - s > 50) return null; // antimeridian or continent-sized: no useful frame
+    const night = d >= 4 && rng() < 0.35; const typed = d >= 4;
+    return { type: "sat", kind: typed ? "type" : "pick", diff: d, cat: "locate", prompt: [night ? "夜间卫星侦察（无国界）：画面中央是哪个国家？" : "卫星侦察（无国界）：画面中央是哪个国家？", night ? "Night recon (no borders): which country fills the centre?" : "Satellite recon (no borders): which country fills the centre?"],
+      visual: { k: "img", url: gibsUrl(frame43([w, s, e, n], d >= 3 ? 0.1 : 0.4), night), alt: ["卫星图", "Satellite image"], credit: SAT_CREDIT, link: "https://earthobservatory.nasa.gov/features/BlueMarble", ratio: 0.75, night },
+      options: typed ? undefined : opts(b, [c.id, ...distract(b, c.id, 3, rng, d, c.borders)], rng), answer: c.id, valid: [c.id], index: "country",
+      explain: [`${c.zh}。`, `${c.en}.`], src: SRC.sat, mastery: [{ id: c.id, cat: "locate" }] };
   },
 };
 

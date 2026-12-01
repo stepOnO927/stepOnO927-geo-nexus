@@ -21,7 +21,7 @@ import Duel from "./modes/Duel";
 import Review from "./modes/Review";
 import GdpApp from "./gdp/ui/GdpApp";
 import RankHub from "./classic/ui/RankHub";
-import { ClassicHub, ClassicMode, Daily, Mastery, Lab, Workshop, Boards, Achievements2 } from "./classic/ui/Pages";
+import { ClassicHub, ClassicMode, Daily, Mastery, Lab, Workshop, Boards, Achievements2, OnlineDuel } from "./classic/ui/Pages";
 
 function Toasts() {
   const [list, setList] = useState<(Ach & { k: number })[]>([]);
@@ -69,6 +69,7 @@ function App() {
     case "lab": page = <Lab />; break;
     case "workshop": page = <Workshop />; break;
     case "boards": page = <Boards />; break;
+    case "online": page = <OnlineDuel />; break;
     case "achievements2": page = <Achievements2 />; break;
     case "settings": page = <SettingsPage />; break;
     case "profile": page = <ProfilePage />; break;

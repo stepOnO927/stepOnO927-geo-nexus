@@ -5,6 +5,7 @@ import { sfx } from "../../core/sound";
 import { fx } from "../../core/fx";
 import { useProfile, useSettings } from "../../core/store";
 import { MAJORS, DIVS, ROMAN, divName, thrOf, expected, rankedSpec, performance, applyResult, applyExam, rewardsFor, rewardId, type Reward, type Outcome, type Tx } from "../rank";
+import { submitGlobal } from "../../core/online";
 import { getClassic, updateClassic, claimDivision, deliver, submitBoard } from "../store";
 import { Runner, useBank, QuestionView, type Answered } from "./Runner";
 import { Badge } from "./Badge";
@@ -49,6 +50,7 @@ export default function RankHub() {
     let out!: Outcome; const before = getClassic().rank.div; const e = expected(before);
     updateClassic(c => { out = applyResult(c.rank, p, "ranked"); });
     submitBoard("rank:accuracy", Math.round(p * 1000), divName(getClassic().rank.div, lang));
+    { const r = getClassic().rank; void submitGlobal("rank:div", r.peak * 1000 + (r.peak === r.div ? Math.min(999, r.crp) : 0), divName(r.peak, "en")); }
     setLast({ out, p, e, correct: a.filter(x => x.g.ok).length, n: a.length });
     if (out.promoted.length) setCer(out.promoted.map((to, k) => ({ from: k ? out.promoted[k - 1] : before, to })));
     setView({ k: "hub" });

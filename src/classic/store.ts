@@ -2,6 +2,7 @@
 // custom challenges, local leaderboards. Lives inside the main profile (localStorage).
 // Rewards are written straight into the GDP WARS save when it exists, otherwise queued and
 // delivered the next time GDP WARS loads — each reward id only once.
+import { submitGlobal, isGlobalBoard } from "../core/online";
 import { getProfile, updateProfile } from "../core/store";
 import { newClassic, rewardsFor, rewardId, markClaimed, type ClassicState, type Reward } from "./rank";
 import type { Cat, Q } from "./questions";
@@ -55,6 +56,7 @@ export function masteryLevel(m: Partial<Record<Cat, [number, number]>> | undefin
 // ---------------- local leaderboards ----------------
 export function submitBoard(key: string, v: number, label: string) {
   updateClassic(c => { const b = (c.boards[key] ||= []); b.push({ v, label, at: Date.now() }); b.sort((x, y) => y.v - x.v); c.boards[key] = b.slice(0, 10); });
+  if (isGlobalBoard(key)) void submitGlobal(key, v, label); // only when the player opted in (see core/online)
 }
 
 // ---------------- reward delivery ----------------

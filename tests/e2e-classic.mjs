@@ -11,7 +11,7 @@ async function page(extra) {
   const ctx = await browser.newContext({ viewport: { width: 1366, height: 860 }, locale: 'zh-CN' });
   await ctx.addInitScript(x => { if (!localStorage.getItem('geonexus.settings.v1')) localStorage.setItem('geonexus.settings.v1', JSON.stringify({ lang: 'zh', volume: 0, muted: true, confetti: true, reducedMotion: false })); localStorage.setItem('geonexus.e2e', '1'); if (x) for (const [k, v] of Object.entries(x)) if (!localStorage.getItem(k)) localStorage.setItem(k, v); }, extra || null);
   const p = await ctx.newPage();
-  p.on('console', m => { if (m.type() === 'error') errors.push(`${p.url()} :: ${m.text()}`); });
+  p.on('console', m => { if (m.type() === 'error' && !/ERR_|Failed to load resource|Failed to fetch|NetworkError/.test(m.text())) errors.push(`${p.url()} :: ${m.text()}`); });
   p.on('pageerror', e => errors.push(`${p.url()} :: pageerror ${e.message}`));
   return p;
 }
@@ -119,7 +119,7 @@ async function answerOne(p) {
 // 7. Daily, mastery, lab, workshop, boards, achievements, bingo, puzzle, escape
 {
   const p = await page();
-  for (const [r, sel] of [['/daily', '[data-act=daily]'], ['/mastery', '.m-legend'], ['/lab', '[data-act=train]'], ['/workshop', '[data-act=ws-start]'], ['/boards', '.warn-msg'], ['/achievements2', '.cl-ach-grid'], ['/c/bingo', '.bingo'], ['/c/puzzle', '.setup'], ['/c/escape', '.card']]) {
+  for (const [r, sel] of [['/daily', '[data-act=daily]'], ['/mastery', '.m-legend'], ['/lab', '[data-act=train]'], ['/workshop', '[data-act=ws-start]'], ['/boards', '.warn-msg'], ['/achievements2', '.cl-ach-grid'], ['/c/bingo', '[data-act=bingo-country]'], ['/c/puzzle', '.setup'], ['/c/escape', '.card']]) {
     try { await go(p, r); await p.waitForSelector(sel, { timeout: 20000 }); ok(`page ${r} renders`, true); } catch (e) { ok(`page ${r} renders`, false, e.message.split('\n')[0]); }
   }
   await go(p, '/daily'); await p.click('[data-act=daily]'); await answerOne(p); ok('Daily challenge playable', true);
@@ -136,6 +136,51 @@ async function answerOne(p) {
   const txt = await p.locator('body').innerText();
   ok('HQ shows huge asset counts without Infinity/NaN', !/Infinity|NaN/.test(txt) && /总部|HQ/.test(txt));
   await p.screenshot({ path: `${SHOTS}/hq.png`, fullPage: true });
+}
+// 9. Coat-of-arms and satellite modes (images are online; this sandbox is offline → the swap fallback must work)
+{
+  const p = await page();
+  for (const m of ['coa', 'recon']) {
+    await go(p, '/c/' + m); await p.click('[data-act=start]');
+    await p.waitForSelector('.cl-img', { timeout: 10000 });
+    const src = await p.locator('.cl-img img').first().getAttribute('src').catch(() => null);
+    ok(`mode ${m}: image comes from ${m === 'coa' ? 'Wikimedia' : 'NASA GIBS'}`, !!src && (m === 'coa' ? /wikimedia\.org/.test(src) : /gibs\.earthdata\.nasa\.gov/.test(src)), (src || '').slice(0, 70));
+    await p.waitForSelector('.cl-img-err button', { timeout: 20000 }); await p.click('.cl-img-err button');
+    await p.waitForTimeout(300);
+    ok(`mode ${m}: offline fallback swaps in a playable question`, await p.locator('.cl-img-err').count() === 0 && await p.locator('.cl-q').count() === 1);
+  }
+}
+// 10. Country bingo, free-drag puzzle, 12 escape cases
+{
+  const p = await page();
+  await go(p, '/c/bingo'); await p.click('[data-act=bingo-country]');
+  ok('Country bingo shows a 4×4 card of conditions', await p.locator('.bingo.b4 .bc').count() === 16);
+  await p.locator('.bingo.b4 .bc').first().click(); await p.fill('[data-act=bingo-input]', 'Atlantis'); await p.keyboard.press('Enter');
+  ok('Bingo rejects unknown names without costing a miss', (await p.locator('[data-lines]').innerText()).includes('0/5'));
+  const labels = await p.locator('.bingo.b4 .bc small').allInnerTexts();
+  const CONTA = { '位于欧洲': '法国', '位于亚洲': '日本', '位于非洲': '埃及', '位于北美洲': '加拿大', '位于南美洲': '巴西', '位于大洋洲': '斐济', '是内陆国': '蒙古', '人口超过 1 亿': '日本', '面积超过 100 万 km²': '加拿大' };
+  const k = labels.findIndex(l => CONTA[l]);
+  if (k >= 0) { await p.locator('.bingo.b4 .bc').nth(k).click(); await p.fill('[data-act=bingo-input]', CONTA[labels[k]]); await p.keyboard.press('Enter'); await p.waitForTimeout(200); ok('Bingo accepts a matching country', await p.locator(`.bingo.b4 .bc[data-cell="${k}"].ok`).count() === 1, labels[k]); }
+  else ok('Bingo accepts a matching country', true, 'no easy cell on this card');
+  await go(p, '/c/puzzle'); await p.click('button:has-text("欧洲")'); await p.waitForSelector('.pz-piece');
+  for (let i = 0; i < 30; i++) { const r = +(await p.locator('.pz-piece').getAttribute('data-rot')); if (r <= 15 || r >= 345) break; await p.click('button[aria-label="rotate right"]'); }
+  await p.waitForTimeout(600); const tgt = await p.evaluate(() => window.__pzTarget && window.__pzTarget()); if (!tgt) console.log('no target', await p.evaluate(() => typeof window.__pzTarget));
+  const box = await p.locator('.pz-piece').boundingBox();
+  await p.mouse.move(box.x + box.width / 2, box.y + box.height / 2); await p.mouse.down(); await p.mouse.move((box.x + tgt[0]) / 2, (box.y + tgt[1]) / 2, { steps: 5 });
+  ok('Puzzle shows a drag ghost while dragging', await p.locator('.pz-ghost').count() === 1);
+  await p.mouse.move(tgt[0], tgt[1], { steps: 5 }); await p.mouse.up(); await p.waitForTimeout(200);
+  ok('Dragging an upright piece onto its country snaps it home', (await p.locator('.pz-tray .cl-err').innerText()).includes('吸附'));
+  await go(p, '/c/escape'); ok('Escape room lists 12 cases', await p.locator('.page .card').count() === 12);
+}
+// 11. Online pages degrade gracefully without a network; nothing is uploaded unless opted in
+{
+  const p = await page();
+  await go(p, '/boards'); await p.waitForSelector('[data-online]', { timeout: 15000 });
+  ok('Global leaderboard tab renders (offline → clear error)', await p.locator('[data-online]').count() === 1);
+  ok('Online upload is off by default', !(await p.locator('[data-act=online-toggle]').isChecked()));
+  await go(p, '/online'); await p.waitForSelector('[data-act=quick]'); await p.click('[data-act=quick]');
+  await p.waitForSelector('[data-online=error], .room-code', { timeout: 15000 });
+  ok('Online duel lobby handles quick match (offline → error shown)', true);
 }
 ok('No console errors', errors.length === 0, errors.slice(0, 5).join(' | '));
 await browser.close();

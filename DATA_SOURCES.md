@@ -45,6 +45,11 @@
 | admin1.json | 21 国一级行政区（法国、意大利、西班牙合并为大区；英国为 4 个构成国） | Natural Earth 1:10m admin-1（公有领域） | v5.1 |
 | seas.json | 海洋与海域的参考点 | 游戏整理的参考坐标（只用于“坐标 → 海域”题） | — |
 | sources.json | 每类题目的来源与年份，在答题反馈里显示 | — | — |
+| coa.json | 193 国国徽 / 国家纹章：文件名、缩略图地址、文件页、许可、作者 | Wikimedia Commons；文件由 Wikidata P94 指定，许可和作者来自 Commons API | 2026-12-01 读取 |
+| sat.json | 33 个卫星侦察地标（范围框、所属国家、说明） | 游戏整理；影像来自 NASA GIBS：Blue Marble Next Generation、VIIRS Black Marble（公有领域，署名 NASA Earth Observatory） | 2004 / 2016 |
+
+国徽和卫星图都不存放在仓库里，而是由玩家浏览器直接从 Wikimedia 或 NASA 加载。
+
 地理密室的线索都是可以查证的事实（例如利马建于 1535 年、阿塔卡马沙漠、厄勒海峡、撒马尔罕与帖木儿帝国、双重内陆国）。
 
 ## 不使用的内容

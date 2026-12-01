@@ -6,7 +6,7 @@ import { makeQ, grade, ALL_TYPES, traitList, bfs, path, type Q } from "../src/cl
 import { mulberry32 } from "../src/core/rng";
 const J = (p: string) => JSON.parse(readFileSync(p, "utf8"));
 const meta = J("public/data/countries.json");
-const bank = bankFrom(meta, J("public/data/world50.json").features, J("public/data/classic/traits.json"), J("public/data/classic/history.json"), J("public/data/classic/seas.json"), J("public/data/classic/sources.json"), J("public/data/classic/admin1.json"));
+const bank = bankFrom(meta, J("public/data/world50.json").features, J("public/data/classic/traits.json"), J("public/data/classic/history.json"), J("public/data/classic/seas.json"), J("public/data/classic/sources.json"), J("public/data/classic/admin1.json"), J("public/data/classic/coa.json"), J("public/data/classic/sat.json"));
 const BY: Record<string, any> = Object.fromEntries(meta.countries.map((c: any) => [c.id, c]));
 
 function perfect(q: Q): any {
@@ -146,4 +146,46 @@ test("big-number formatting: short / full / sci, 万亿, never Infinity", () => 
   expect(fmtBig(123456789n, "zh")).toMatch(/亿/); expect(fmtBig(10n ** 13n, "zh")).toMatch(/万亿|兆/);
   expect(fmtBig(10n ** 40n, "en", "sci")).toMatch(/e\+?40/); expect(fmtBig(12345n, "en", "full")).toBe("12,345");
   expect(fmtBig(10n ** 400n, "en")).not.toMatch(/Infinity|NaN/); expect(fmtBig(Infinity as any, "en")).not.toMatch(/Infinity|NaN/);
+});
+
+// ---------------- coats of arms, satellite recon, bingo, escape room, online ----------------
+import { gibsUrl, frame43 } from "../src/classic/questions";
+import { bingoCard, ESCAPE } from "../src/classic/ui/Pages";
+import { isGlobalBoard } from "../src/core/online";
+test("coat-of-arms bank: every file is freely licensed, hosted on Wikimedia, attributable", () => {
+  expect(bank.coa.length).toBeGreaterThanOrEqual(190);
+  const FREE = /^(Public domain|CC0|CC BY(-SA)? [0-9.]+|Attribution|OGL-om 1\.0)$/;
+  for (const a of bank.coa) {
+    expect(BY[a.id]).toBeDefined(); expect(a.lic).toMatch(FREE);
+    expect(a.thumb).toMatch(/^https:\/\/[a-z]+\.wikimedia\.org\//); expect(a.page).toMatch(/^https:\/\/commons\.wikimedia\.org\/wiki\/File:/);
+  }
+  const rng = mulberry32(3);
+  for (let i = 0; i < 40; i++) { const q = makeQ("coa", bank, rng, 1 + (i % 5)); expect(q.visual.k).toBe("img"); expect(grade(bank, q, perfect(q)).score).toBe(1); }
+});
+test("satellite recon: NASA GIBS URLs, 4:3 frames, landmarks resolve to real countries", () => {
+  for (const L of bank.sat) { expect(BY[L.c]).toBeDefined(); (L.alt || []).forEach(x => expect(BY[x]).toBeDefined()); const [w, s, e, n] = L.b; expect(e).toBeGreaterThan(w); expect(n).toBeGreaterThan(s); }
+  const f = frame43([10, 40, 12, 41]); const k = Math.cos(40.5 * Math.PI / 180); expect(((f[2] - f[0]) * k) / (f[3] - f[1])).toBeCloseTo(4 / 3, 1);
+  expect(gibsUrl([0, 0, 1, 1])).toMatch(/^https:\/\/gibs\.earthdata\.nasa\.gov\/wms\/.*BlueMarble_NextGeneration/);
+  expect(gibsUrl([0, 0, 1, 1], true)).toMatch(/VIIRS_Black_Marble/);
+  const rng = mulberry32(9); let lm = 0, ct = 0;
+  for (let i = 0; i < 80; i++) { const q = makeQ("sat", bank, rng, 1 + (i % 5)); expect(q.type).toBe("sat"); (q.answer || "").startsWith("L:") ? lm++ : ct++; expect(grade(bank, q, perfect(q)).score).toBe(1); }
+  expect(lm).toBeGreaterThan(5); expect(ct).toBeGreaterThan(5);
+});
+test("country bingo cards: 16 distinct conditions, each with ≥3 countries, and a full solution exists", () => {
+  for (const seed of [1, 2, 3, 42, 777]) {
+    const card = bingoCard(bank, seed); expect(card.length).toBe(16); expect(new Set(card.map(c => c.key)).size).toBe(16);
+    const cand = card.map(c => meta.countries.filter(c.test).map((x: any) => x.id)); cand.forEach(l => expect(l.length).toBeGreaterThanOrEqual(3));
+    // bipartite matching: every cell gets a different country
+    const owner: Record<string, number> = {};
+    const tryCell = (i: number, seen: Set<string>): boolean => { for (const id of cand[i]) { if (seen.has(id)) continue; seen.add(id); if (owner[id] === undefined || tryCell(owner[id], seen)) { owner[id] = i; return true; } } return false; };
+    expect(card.every((_, i) => tryCell(i, new Set()))).toBe(true);
+  }
+});
+test("escape room: 12 cases, every map clue and flag exists, answers accept Chinese and English", () => {
+  expect(ESCAPE.length).toBe(12);
+  for (const e of ESCAPE) { expect(e.steps.length).toBeGreaterThanOrEqual(4); for (const s of e.steps) { (s.map || []).forEach(id => expect(bank.feat[id]).toBeDefined()); if (s.flag) expect(meta.countries.some((c: any) => c.flag === s.flag)).toBe(true); expect(s.accept.some(a => /[一-鿿]/.test(a))).toBe(true); expect(s.accept.some(a => /^[a-zøé ]+$/i.test(a))).toBe(true); } }
+});
+test("only official boards go online; custom challenges and exams never do", () => {
+  expect(isGlobalBoard("mode:flag")).toBe(true); expect(isGlobalBoard("daily:2026-12-01")).toBe(true); expect(isGlobalBoard("rank:div")).toBe(true);
+  for (const k of ["custom:123", "exam:malta", "boss:penguin", "rank:accuracy", "daily", "mode:Flag;drop"]) expect(isGlobalBoard(k)).toBe(false);
 });

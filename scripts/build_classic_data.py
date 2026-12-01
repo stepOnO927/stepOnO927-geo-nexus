@@ -233,6 +233,8 @@ dump("sources.json", {"bank": [
     {"k": "gdppc", "zh": "人均 GDP", "src": "World Bank NY.GDP.MKTP.CD ÷ SP.POP.TOTL", "year": 2023},
     {"k": "currency", "zh": "货币", "src": "mledoze/countries (ISO 4217)", "year": None},
     {"k": "seas", "zh": "海洋与海域参考点", "src": "游戏整理的参考坐标", "year": None},
+    {"k": "coa", "zh": "国徽 / 国家纹章", "src": "Wikimedia Commons（Wikidata P94 选定文件，逐文件许可见题目下方链接）", "year": 2026},
+    {"k": "sat", "zh": "卫星影像", "src": "NASA GIBS：Blue Marble Next Generation（2004）/ VIIRS Black Marble（2016），公有领域", "year": "2004 / 2016"},
 ]})
 for fn in os.listdir(OUT): print(fn, round(os.path.getsize(os.path.join(OUT, fn)) / 1024), "KB")
 print("admin-1:", {k: len(v) for k, v in a1.items()})

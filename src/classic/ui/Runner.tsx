@@ -34,7 +34,9 @@ export function buildQuestions(b: Bank, spec: RunSpec): Q[] {
 /** Runs a list of questions; calls onDone with every graded answer. Optional lives and per-question timer. */
 export function Runner({ bank, spec, onDone, head, onAnswer }: { bank: Bank; spec: RunSpec; onDone: (a: Answered[]) => void; head?: React.ReactNode; onAnswer?: (a: Answered, all: Answered[]) => void }) {
   const { L, lang } = useLang();
-  const qs = useMemo(() => buildQuestions(bank, spec), []);
+  const [qs, setQs] = useState<Q[]>(() => buildQuestions(bank, spec));
+  /** An online image (coat of arms, satellite) failed to load: swap in a question that needs no network. */
+  const broken = () => { if (last) return; const pool = spec.types.filter(t => t !== "coa" && t !== "sat"); const t = pool.length ? pool[Math.floor(Math.random() * pool.length)] : "flag"; const n = makeQ(t, bank, makeRng(), q.diff); setQs(x => x.map((y, k) => (k === i ? n : y))); };
   const [i, setI] = useState(0);
   const [done, setDone] = useState<Answered[]>([]);
   const [last, setLast] = useState<Answered | null>(null);
@@ -76,7 +78,7 @@ export function Runner({ bank, spec, onDone, head, onAnswer }: { bank: Bank; spe
       </div>
       <div className="cl-q" key={i}>
         <h2 className="cl-prompt">{T(q.prompt)}</h2>
-        <QuestionView key={i} bank={bank} q={q} borders={spec.borders !== false} hints={spec.hints !== false} locked={!!last} onSubmit={submit} result={last} />
+        <QuestionView key={i + ":" + q.type + q.answer} bank={bank} q={q} onBroken={broken} borders={spec.borders !== false} hints={spec.hints !== false} locked={!!last} onSubmit={submit} result={last} />
         {last && <div className={`cl-feedback ${last.g.ok ? "ok" : "bad"}`}>
           <b>{last.g.ok ? (last.g.score >= 0.99 ? L("正确！", "Correct!") : L(`部分正确 ${(last.g.score * 100).toFixed(0)}%`, `Partly right ${(last.g.score * 100).toFixed(0)}%`)) : L("不对", "Not quite")}</b>
           {last.g.note && <span> · {T(last.g.note)}</span>}
@@ -90,13 +92,13 @@ export function Runner({ bank, spec, onDone, head, onAnswer }: { bank: Bank; spe
 }
 
 // ---------------- question views ----------------
-export function QuestionView({ bank, q, borders, hints, locked, onSubmit, result }: { bank: Bank; q: Q; borders: boolean; hints: boolean; locked: boolean; onSubmit: (r: Resp) => void; result: Answered | null }) {
+export function QuestionView({ bank, q, borders, hints, locked, onSubmit, result, onBroken }: { bank: Bank; q: Q; borders: boolean; hints: boolean; locked: boolean; onSubmit: (r: Resp) => void; result: Answered | null; onBroken?: () => void }) {
   const [reveal, setReveal] = useState(0);
   const [memo, setMemo] = useState(!!q.memory);
   useEffect(() => { if (!q.memory) return; const t = setTimeout(() => setMemo(false), q.memory.ms); return () => clearTimeout(t); }, []);
   const vis = memo ? q.visual : q.memory ? { k: "text" as const } : q.visual;
   return <>
-    {q.kind !== "sweep" && q.kind !== "route" && vis.k !== "text" && <div className="cl-visual"><Visual bank={bank} v={vis} borders={borders} reveal={reveal} answer={locked ? q.answer : undefined} /></div>}
+    {q.kind !== "sweep" && q.kind !== "route" && vis.k !== "text" && <div className="cl-visual"><Visual bank={bank} v={vis} borders={borders} reveal={reveal} answer={locked ? q.answer : undefined} onBroken={onBroken} /></div>}
     {q.type === "slice" && !locked && hints && <button className="btn ghost" onClick={() => setReveal(r => Math.min(3, r + 1))} disabled={reveal >= 3}>🔍 {reveal >= 3 ? "MAX" : `+1 (${reveal}/3)`}</button>}
     {memo && <MemoCountdown ms={q.memory!.ms} />}
     {!memo && <>
@@ -173,8 +175,9 @@ function WorldLayer({ ctx, b, lit, dim, borders, labels, litCls = "lit" }: { ctx
     {labels && lit.map(id => { const c = BY_ID[id] || b.meta.countries.find(x => x.id === id); const p = c && ctx.proj(c.label); return p ? <text key={id} x={p[0]} y={p[1]} className="cl-label" style={{ fontSize: 12 / ctx.k }}>{lang === "zh" ? c.zh : c.en}</text> : null; })}
   </g>;
 }
-function Visual({ bank: b, v, borders, reveal, answer }: { bank: Bank; v: Q["visual"]; borders: boolean; reveal: number; answer?: string }) {
+function Visual({ bank: b, v, borders, reveal, answer, onBroken }: { bank: Bank; v: Q["visual"]; borders: boolean; reveal: number; answer?: string; onBroken?: () => void }) {
   switch (v.k) {
+    case "img": return <OnlineImg v={v} onBroken={onBroken} showLink={answer !== undefined} />;
     case "flag": return <img className="cl-flag" src={flagUrl(v.flag)} alt="flag" />;
     case "flags": return null;
     case "coords": return <div className="cl-coords"><b>{fmtLL(v.ll)}</b><GlobeDot ll={v.ll} /></div>;
@@ -186,6 +189,17 @@ function Visual({ bank: b, v, borders, reveal, answer }: { bank: Bank; v: Q["vis
     case "border": return <div className="cl-map"><MapView fitTo={fc(b, [v.a, v.b])}>{ctx => <BorderLayer ctx={ctx} b={b} a={v.a} c={v.b} reveal={!!answer} />}</MapView></div>;
     default: return null;
   }
+}
+/** Remote image with loading state, credit line and a fallback when the network or the host is unavailable. */
+export function OnlineImg({ v, onBroken, showLink = true }: { v: Extract<Q["visual"], { k: "img" }>; onBroken?: () => void; showLink?: boolean }) {
+  const { L, lang } = useLang(); const [st, setSt] = useState<"load" | "ok" | "err">("load");
+  useEffect(() => { setSt("load"); const t = setTimeout(() => setSt(s => (s === "load" ? "err" : s)), 15000); return () => clearTimeout(t); }, [v.url]);
+  return <figure className={`cl-img ${v.night ? "night" : ""} ${st}`} style={{ ["--r" as any]: v.ratio }}>
+    <img hidden={st === "err"} src={v.url} alt={lang === "zh" ? v.alt[0] : v.alt[1]} referrerPolicy="no-referrer" onLoad={() => setSt("ok")} onError={() => setSt("err")} />
+    {st === "load" && <div className="cl-img-load">{L("正在从网络加载图像…", "Loading image…")}</div>}
+    {st === "err" && <div className="cl-img-err">{L("图像没能加载（需要联网访问 Wikimedia / NASA）。", "The image could not load (needs access to Wikimedia / NASA).")}{onBroken && <button className="btn" onClick={onBroken}>{L("换一道不需要联网的题", "Swap for an offline question")}</button>}</div>}
+    <figcaption>{lang === "zh" ? v.credit[0] : v.credit[1]}{showLink ? <> · <a href={v.link} target="_blank" rel="noopener noreferrer">{L("文件页 / 许可", "File page / licence")}</a></> : <span className="dim"> · {L("作答后显示文件链接", "file link shown after answering")}</span>}</figcaption>
+  </figure>;
 }
 function GlobeDot({ ll }: { ll: LonLat }) {
   // tiny equirectangular locator with a graticule (no country shapes — the point is to read the numbers)

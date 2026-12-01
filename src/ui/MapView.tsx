@@ -14,7 +14,7 @@ interface Props {
   crosshair?: boolean;               // show keyboard crosshair when focused
   resetKey?: any;                    // change to reset zoom
   focus?: any;                       // GeoJSON to zoom to (animated), e.g. on reveal
-  apiRef?: React.MutableRefObject<{ toScreen: (ll: LonLat) => [number, number] | null } | null>;
+  apiRef?: React.MutableRefObject<{ toScreen: (ll: LonLat) => [number, number] | null; fromScreen?: (cx: number, cy: number) => LonLat | null } | null>;
 }
 
 export function MapView({ fitTo, rotate = [-11, 0], maxZoom = 60, onPick, children, className = "", ariaLabel, crosshair, resetKey, apiRef, focus }: Props) {
@@ -155,6 +155,12 @@ export function MapView({ fitTo, rotate = [-11, 0], maxZoom = 60, onPick, childr
       const p = proj(ll); if (!p) return null;
       const r = wrap.current.getBoundingClientRect(), { k, x, y } = tRef.current;
       return [r.left + x + p[0] * k, r.top + y + p[1] * k];
+    },
+    fromScreen: (cx, cy) => {
+      if (!proj || !wrap.current) return null;
+      const r = wrap.current.getBoundingClientRect(); if (cx < r.left || cx > r.right || cy < r.top || cy > r.bottom) return null;
+      const { k, x, y } = tRef.current; const ll = proj.invert([(cx - r.left - x) / k, (cy - r.top - y) / k]);
+      return ll && isFinite(ll[0]) && isFinite(ll[1]) ? [((ll[0] + 540) % 360) - 180, ll[1]] : null;
     },
   };
   // e2e test hook (only when localStorage "geonexus.e2e" is set): pick by lon/lat
