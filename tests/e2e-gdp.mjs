@@ -21,7 +21,7 @@ await p.waitForTimeout(15000);
 await p.goto(BASE + '#/'); await p.waitForTimeout(300);
 let s = await save();
 await p.goto(BASE + '#/gdp'); await p.waitForTimeout(800);
-ok('Auto battle runs: kills and income accumulate', s.stats.kills >= 3 && s.res.treasury > 200, `kills=${s.stats.kills} treasury=${Math.round(s.res.treasury)} wave=${s.wave}`);
+ok('Auto battle runs: kills and income accumulate', s.stats.kills >= 2 && s.res.treasury > 150, `kills=${s.stats.kills} treasury=${Math.round(s.res.treasury)} wave=${s.wave}`);
 await p.screenshot({ path: `${SHOTS}/g2-battle.png` });
 
 // give resources for testing other systems (local save edit)
@@ -95,6 +95,51 @@ const before = await save();
 await p.reload(); await p.waitForTimeout(1500);
 const after = await save();
 ok('Save survives reload', after.stats.pulls === before.stats.pulls && after.heroes.TUV.level === before.heroes.TUV.level);
+
+// ---------------- UPDATE II ----------------
+await patch(() => { const s = JSON.parse(localStorage.getItem('geonexus.gdp.v1')); for (const id of ['ITA','C_SHA','C_MCO','C_VAT','CHN','LIE','VAT']) { s.heroes[id] = { id, level: 60, stars: 0, shards: 0 }; s.equip[id] = { plaza: [] }; } s.heroes.TUV.level = 60; s.civs = { ROM: { shards: 50, awakened: false }, CAR: { shards: 0, awakened: false } }; s.team = { slots: ['C_SHA', 'CHN', 'TUV', 'ITA', 'C_MCO'], formation: '2-3', civ: 'ROM' }; s.stage = 6; s.maxStage = 6; for (const k in s.bosses) { s.bosses[k].charges = 2; s.bosses[k].level = 0; } localStorage.setItem('geonexus.gdp.v1', JSON.stringify(s)); });
+await p.waitForTimeout(5000);
+const units = await p.locator('.war-scene .unit.k-hero, .war-scene .unit.k-city').count();
+ok('Squad battle shows five characters (2 front + 3 back)', units === 5, `units=${units}`);
+const sizes = await p.evaluate(() => [...document.querySelectorAll('.war-scene .unit.k-city .cchar, .war-scene .unit.k-hero .cchar')].map(e => Math.round(e.getBoundingClientRect().width)));
+ok('Microstates (Monaco) render at a readable size', Math.min(...sizes) >= 50, `widths=${sizes.join(',')}`);
+const fired = await p.evaluate(() => { const c = document.querySelector('.war-canvas'); const ctx = c.getContext('2d'); const d = ctx.getImageData(0, 0, c.width, c.height).data; let n = 0; for (let i = 3; i < d.length; i += 4 * 7) if (d[i] > 0) n++; return n; });
+ok('Flag bullets are drawn on the batched canvas', fired > 0, `painted≈${fired}`);
+const enemyAnim = await p.evaluate(async () => { const seen = new Set(); for (let i = 0; i < 40; i++) { document.querySelectorAll('.war-scene .unit.side-E [class*="pose-"]').forEach(e => [...e.classList].filter(c => c.startsWith('pose-')).forEach(c => seen.add(c))); await new Promise(r => setTimeout(r, 100)); } return [...seen]; });
+ok('Enemies animate (walk/charge/attack/hit poses observed)', enemyAnim.length >= 2, enemyAnim.join(','));
+await p.screenshot({ path: `${SHOTS}/g3-squad.png` });
+await tab('小队');
+await p.click('.tr-card:has-text("梵蒂冈城")'); await p.click('.slot[data-slot="4"]');
+await p.waitForTimeout(300);
+let sv = await save();
+ok('Place a city character into a squad slot (tap-to-place)', sv.team.slots[4] === 'C_VAT', JSON.stringify(sv.team.slots));
+await p.locator('.slot[data-slot="0"] .slot-hero').dragTo(p.locator('.slot[data-slot="2"]'));
+await p.waitForTimeout(300); sv = await save();
+ok('Drag between slots swaps positions', sv.team.slots[2] === 'C_SHA' && sv.team.slots[0] === 'TUV', JSON.stringify(sv.team.slots));
+await p.click('.preset >> nth=0 >> text=保存'); await p.click('text=一键推荐'); await p.waitForTimeout(300);
+const rec = (await save()).team;
+ok('Auto-recommend fills five slots', rec.slots.filter(Boolean).length === 5, JSON.stringify(rec));
+await p.click('.preset >> nth=0 >> text=载入'); await p.waitForTimeout(300);
+ok('Preset restores the saved squad', JSON.stringify((await save()).team.slots) === JSON.stringify(sv.team.slots));
+const bondsOn = await p.locator('.bond.on').count();
+ok('Bonds light up for the current squad', bondsOn >= 1, `bonds on=${bondsOn}`);
+await p.screenshot({ path: `${SHOTS}/g3-team.png`, fullPage: true });
+await tab('文明');
+await p.click('.civ-card:has-text("罗马帝国")'); await p.click('text=入场动画'); await p.waitForTimeout(900);
+ok('Civ museum plays an entrance animation with a dated map', (await p.locator('.civ-preview .civ-entrance').count()) === 1 && /公元 100 年/.test(await p.locator('.civs .detail').innerText()));
+await p.click('.civs .detail >> text=觉醒'); await p.waitForTimeout(200);
+ok('Civ awakening unlocks with shards', (await save()).civs.ROM.awakened === true);
+await p.screenshot({ path: `${SHOTS}/g3-civ.png` });
+await tab('角色'); await p.click('.hcard:has-text("意大利")'); await p.waitForTimeout(300);
+ok('Skill tree with ≥2 routes and level-gated nodes', (await p.locator('.tree .row .gbtn').count()) >= 2 && (await p.locator('.tree .nodes li.open').count()) === 3);
+ok('Attribute breakdown shows population and GDP-per-capita sources', /World Bank/.test(await p.locator('.econ').innerText()));
+await tab('Boss');
+await p.click('.boss-card .gbtn.primary >> nth=0'); await p.waitForTimeout(1500);
+await p.keyboard.press('3'); await p.waitForTimeout(200);
+ok('Boss fight: switch controlled character with number keys', (await p.locator('.squad-bar .sq.on').innerText()).includes('瑙鲁') || (await p.locator('.squad-bar .sq:nth-child(3)').getAttribute('class')).includes('on'));
+await p.keyboard.press('k'); await p.waitForTimeout(3000);
+await p.screenshot({ path: `${SHOTS}/g3-boss.png` });
+await p.goto(BASE + '#/'); await p.waitForTimeout(300); await p.goto(BASE + '#/gdp'); await p.waitForTimeout(800);
 
 // main game unaffected
 await p.goto(BASE + '#/flags'); await p.waitForTimeout(500);

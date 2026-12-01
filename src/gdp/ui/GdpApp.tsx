@@ -1,8 +1,11 @@
 import React, { createContext, useContext, useEffect, useMemo, useRef, useState, useCallback } from "react";
 import { CFG, stageScale } from "../config";
 import * as E from "../engine";
-import { Battle, type Fighter, type Ev } from "../combat";
+import { War, W } from "../war";
+import * as Q from "../squad";
+import { WarScene, TeamPanel, CivPanel, Hero } from "./War";
 import { HEROES, MONSTERS, RIVAL_LINES } from "../content";
+import { CITY_NAME } from "../content2";
 import { asset, loadMeta, BY_ID, type Meta } from "../../core/data";
 import { getProfile } from "../../core/store";
 import { useLang } from "../../ui/common";
@@ -17,11 +20,9 @@ import { RacePanel } from "./RaceUI";
 
 // ---------------- live game context ----------------
 export interface Live {
-  b: Battle; elite: boolean; monIds: string[]; spawnAt: number; evIdx: number;
-  last: Record<string, { hit?: number; atk?: number; dodge?: number; skill?: number; skillName?: string }>;
-  pops: { id: number; x: string; text: string; cls: string; at: number }[]; popId: number;
+  war: War; elite: boolean; spawnAt: number; nEnemies: number;
   earnedT: number; earnedG: number; rateClock: number; saveClock: number; rankClock: number; bossClock: number;
-  victoryUntil: number; paused: boolean; lootLog: string[];
+  victoryUntil: number; paused: boolean; lootLog: string[]; killsSeen: number;
 }
 interface Ctx { s: E.Save; world: E.WorldData; meta: Meta; live: React.MutableRefObject<Live | null>; frame: number; bump: () => void; save: () => void; setPaused: (p: boolean) => void; banner: (b: BannerT) => void }
 const GameCtx = createContext<Ctx | null>(null);
@@ -39,13 +40,13 @@ export function fmtNum(n: number) {
   const u = ["K", "M", "B", "T", "Qa", "Qi", "Sx"]; let i = -1; while (n >= 1000 && i < u.length - 1) { n /= 1000; i++; }
   return `${n.toFixed(n < 10 ? 2 : n < 100 ? 1 : 0)}${u[i]}`;
 }
-export const hname = (id: string, lang: "zh" | "en") => (BY_ID[id] ? (lang === "zh" ? BY_ID[id].zh : BY_ID[id].en) : id);
+export const hname = (id: string, lang: "zh" | "en") => (CITY_NAME[id] ? CITY_NAME[id][lang === "zh" ? 0 : 1] : E.CIV[id] ? E.CIV[id].name[lang === "zh" ? 0 : 1] : BY_ID[id] ? (lang === "zh" ? BY_ID[id].zh : BY_ID[id].en) : id);
 
 function loadSave(): E.Save | null {
   try { const x = localStorage.getItem(E.SAVE_KEY); return x ? E.validate(JSON.parse(x)) : null; } catch { return null; }
 }
 
-type Tab = "battle" | "heroes" | "gear" | "gacha" | "cities" | "boss" | "race" | "rank" | "more";
+type Tab = "battle" | "team" | "heroes" | "civs" | "gear" | "gacha" | "cities" | "boss" | "race" | "rank" | "more";
 
 export default function GdpApp() {
   const { L, lang } = useLang();
@@ -59,7 +60,7 @@ export default function GdpApp() {
   const live = useRef<Live | null>(null);
   const sRef = useRef(s); sRef.current = s;
 
-  useEffect(() => { fetch(asset("data/gdp/world.json")).then(r => r.json()).then(setWorld); loadMeta().then(setMeta); }, []);
+  useEffect(() => { fetch(asset("data/gdp/world.json")).then(r => r.json()).then(w => { Q.setStats(w); setWorld(w); }); loadMeta().then(setMeta); }, []);
   const save = useCallback(() => { const x = sRef.current; if (!x) return; x.lastSeen = Date.now(); try { localStorage.setItem(E.SAVE_KEY, JSON.stringify(x)); } catch { } }, []);
   const banner = useCallback((b: BannerT) => { const k = Math.random(); setBanners(l => [...l.slice(-2), { ...b, k }]); setTimeout(() => setBanners(l => l.filter(x => x.k !== k)), 4200); }, []);
 
@@ -77,51 +78,44 @@ export default function GdpApp() {
   useEffect(() => {
     if (!s || !world) return;
     const spawn = (L0?: Live): Live => {
-      const rng = E.rngOf(s); const w = E.waveFor(s, rng);
-      const b = new Battle(rng, E.playerFighter(s), w.enemies);
-      if (L0 && !L0.b.player.dead) { b.player.hp = Math.min(b.player.maxHp, Math.max(b.player.maxHp * 0.15, L0.b.player.hp + b.player.maxHp * 0.15)); }
-      return { b, elite: w.elite, monIds: w.monIds, spawnAt: 0, evIdx: 0, last: {}, pops: L0?.pops || [], popId: L0?.popId || 0, earnedT: L0?.earnedT || 0, earnedG: L0?.earnedG || 0, rateClock: L0?.rateClock || 0, saveClock: L0?.saveClock || 0, rankClock: L0?.rankClock || 0, bossClock: L0?.bossClock || 0, victoryUntil: 0, paused: L0?.paused || false, lootLog: L0?.lootLog || [] };
+      const rng = E.rngOf(s); const { war, heroes } = Q.makeWar(s, rng);
+      // HP carries over between waves (+15% recovery, never below 15%)
+      if (L0) for (const h of heroes) { const old = L0.war.heroesP().find(x => x.id === h.id); if (old) h.hp = Math.min(h.maxHp, Math.max(h.maxHp * 0.15, (old.dead ? 0 : old.hp / old.maxHp) * h.maxHp + h.maxHp * 0.15)); }
+      const w = Q.waveSpecs(s, rng, heroes.length); war.placeEnemies(w.specs);
+      return { war, elite: w.elite, spawnAt: 0, nEnemies: w.specs.length, earnedT: L0?.earnedT || 0, earnedG: L0?.earnedG || 0, rateClock: L0?.rateClock || 0, saveClock: L0?.saveClock || 0, rankClock: L0?.rankClock || 0, bossClock: L0?.bossClock || 0, victoryUntil: 0, paused: L0?.paused || false, lootLog: L0?.lootLog || [], killsSeen: 0 };
     };
     live.current = spawn();
-    const dt = CFG.combat.dt;
+    const dt = W.dt;
     const id = setInterval(() => {
       const lv = live.current!; const now = performance.now();
       if (!lv.paused) {
         s.playSeconds += dt; s.worldHours += dt / 3600;
-        const { econ } = E.heroMods(s, s.leader);
+        const lead = s.team.slots.find(Boolean) || s.leader;
+        const { econ } = E.heroMods(s, lead);
         const inc = E.cityIncome(s, econ) * dt; s.res.treasury += inc; lv.earnedT += inc;
         if (lv.spawnAt) { if (now >= lv.spawnAt) live.current = spawn(lv); }
         else {
-          lv.b.tick(dt);
-          for (; lv.evIdx < lv.b.ev.length; lv.evIdx++) {
-            const e = lv.b.ev[lv.evIdx] as Ev; const T = lv.b.t;
-            if (e.k === "hit") { (lv.last[e.src] ||= {}).atk = T; (lv.last[e.dst] ||= {}).hit = T; pop(lv, e.dst, `${e.crit ? "💥" : ""}${fmtNum(e.dmg)}${e.counter ? "↩" : e.combo ? "+" : ""}`, e.dst === "P" ? "dmg-me" : e.crit ? "dmg-crit" : e.counter ? "dmg-counter" : "dmg"); }
-            else if (e.k === "dodge") { (lv.last[e.dst] ||= {}).dodge = T; pop(lv, e.dst, "MISS", "miss"); }
-            else if (e.k === "skill" && e.which !== "trigger") { lv.last[e.src] = { ...(lv.last[e.src] || {}), skill: T, skillName: e.name }; }
-            else if (e.k === "heal" && e.amt > 1) pop(lv, e.dst, `+${fmtNum(e.amt)}`, "heal");
-            else if (e.k === "stun") pop(lv, e.dst, "★STUN", "stun");
-            else if (e.k === "summon") pop(lv, e.dst, fmtNum(e.dmg), "dmg-summon");
-          }
-          const o = lv.b.over();
+          lv.war.tick(dt);
+          const o = lv.war.result;
           if (o) {
-            const fin = E.heroFinal(s, s.leader); const rng = E.rngOf(s);
+            const h0 = lv.war.heroesP()[0]; const fin = { ...E.heroFinal(s, lead), treasury: E.heroFinal(s, lead).treasury + (lv.war.teamAura.treasury || 0) };
+            const rng = E.rngOf(s);
             if (o === "win") {
               let tT = 0, tG = 0;
-              for (let i = 0; i < lv.b.enemies.length; i++) {
-                const r = E.killReward(s, econ, fin, lv.elite, lv.b.lootMult, rng); E.grant(s, r); tT += r.treasury; tG += r.gdp;
+              for (let i = 0; i < lv.nEnemies; i++) {
+                const r = E.killReward(s, econ, fin, lv.elite, lv.war.lootMult, rng); E.grant(s, r); tT += r.treasury; tG += r.gdp;
                 if (r.gear) { lv.lootLog.unshift(`${E.GEAR[r.gear.id].rarity} ${E.GEAR[r.gear.id].name[lang === "zh" ? 0 : 1]}`); sfx.unlock(); }
               }
               lv.earnedT += tT; lv.earnedG += tG;
-              pop(lv, "P", `+${fmtNum(tT)} 💰`, "loot");
               if (lv.elite) { s.stats.elites++; lv.victoryUntil = now + 1200; sfx.victory(); }
               E.advanceWave(s, true, Date.now());
-              const hsr = Object.values(s.equip[s.leader] || {}).flat().some(u => s.gear.find(g => g.uid === u)?.id === "hsr");
-              lv.spawnAt = now + (lv.elite ? 1200 : hsr ? 250 : 450);
+              const hsr = Object.values(s.equip[lead] || {}).flat().some(u => s.gear.find(g => g.uid === u)?.id === "hsr");
+              lv.spawnAt = now + (lv.elite ? 1600 : hsr ? 600 : 900);
             } else {
               E.advanceWave(s, false, Date.now()); lv.spawnAt = now + 1500; sfx.wrong();
               lv.lootLog.unshift(L("战败撤退 —— 30 秒后恢复推进", "Defeated — retreating, push resumes in 30 s"));
             }
-            lv.lootLog = lv.lootLog.slice(0, 6);
+            void h0; lv.lootLog = lv.lootLog.slice(0, 6);
           }
         }
         lv.rateClock += dt;
@@ -135,7 +129,6 @@ export default function GdpApp() {
       }
       lv.bossClock += dt; if (lv.bossClock >= 1) { lv.bossClock = 0; E.refreshBosses(s); }
       lv.saveClock += dt; if (lv.saveClock >= 5) { lv.saveClock = 0; save(); }
-      lv.pops = lv.pops.filter(p => now - p.at < 900);
       setFrame(f => f + 1);
     }, dt * 1000);
     const onHide = () => save();
@@ -143,14 +136,12 @@ export default function GdpApp() {
     return () => { clearInterval(id); removeEventListener("beforeunload", onHide); document.removeEventListener("visibilitychange", onHide); save(); };
   }, [s, world]);
 
-  function pop(lv: Live, who: string, text: string, cls: string) { if (lv.pops.length > 24) lv.pops.shift(); lv.pops.push({ id: lv.popId++, x: who, text, cls, at: performance.now() }); }
-
   const ctx = useMemo(() => s && world && meta ? { s, world, meta, live, frame, bump: () => { setFrame(f => f + 1); save(); }, save, setPaused: (p: boolean) => { if (live.current) live.current.paused = p; }, banner } : null, [s, world, meta, frame]);
 
   if (!world || !meta) return <div className="gdp"><div className="gdp-loading">{L("正在印钞……", "Printing money…")}</div></div>;
   if (!s) return <StarterPick world={world} onPick={id => { const ns = E.newSave(id, world); setS(ns); localStorage.setItem(E.SAVE_KEY, JSON.stringify(ns)); }} />;
 
-  const tabs: [Tab, string, string][] = [["battle", "⚔️", L("战斗", "Battle")], ["heroes", "🧍", L("角色", "Heroes")], ["gear", "🏛️", L("装备", "Gear")], ["gacha", "🎰", L("召唤", "Summon")], ["cities", "🏙️", L("城市", "Cities")], ["boss", "👹", L("Boss", "Bosses")], ["race", "⌨️", "GDP RACE"], ["rank", "🏆", L("排行", "Ranking")], ["more", "☰", L("更多", "More")]];
+  const tabs: [Tab, string, string][] = [["battle", "⚔️", L("战斗", "Battle")], ["team", "🛡️", L("小队", "Squad")], ["heroes", "🧍", L("角色", "Heroes")], ["civs", "🏺", L("文明", "Civs")], ["gear", "🏛️", L("装备", "Gear")], ["gacha", "🎰", L("召唤", "Summon")], ["cities", "🏙️", L("城市", "Cities")], ["boss", "👹", L("Boss", "Bosses")], ["race", "⌨️", "GDP RACE"], ["rank", "🏆", L("排行", "Ranking")], ["more", "☰", L("更多", "More")]];
   const rank = E.leaderboard(s, world).findIndex(r => r.player) + 1;
   const bossReady = Object.values(s.bosses).reduce((a, b) => a + b.charges, 0);
   return (
@@ -170,7 +161,9 @@ export default function GdpApp() {
         </header>
         <main className="gdp-main">
           {tab === "battle" && <BattleView />}
+          {tab === "team" && <TeamPanel />}
           {tab === "heroes" && <RosterPanel />}
+          {tab === "civs" && <CivPanel />}
           {tab === "gear" && <GearPanel />}
           {tab === "gacha" && <GachaPanel />}
           {tab === "cities" && <CitiesPanel />}
@@ -223,17 +216,11 @@ function StarterPick({ world, onPick }: { world: E.WorldData; onPick: (id: strin
 
 // ---------------- battle view ----------------
 function BattleView() {
-  const { s, world, live, bump } = useGame();
+  const { s, live, bump } = useGame();
   const { L, lang } = useLang();
   const lv = live.current; if (!lv) return null;
-  const b = lv.b, T = b.t, now = performance.now();
-  const recent = (x?: number, w = 0.25) => x !== undefined && T - x < w;
-  const me = lv.last.P || {};
-  const pose: Pose = b.player.dead ? "dead" : now < lv.victoryUntil ? "victory" : recent(me.skill, 0.5) ? "skill" : recent(me.dodge, 0.35) ? "dodge" : recent(me.hit, 0.2) ? "hit" : recent(me.atk, 0.2) ? "attack" : lv.spawnAt ? "walk" : "idle";
-  const h = E.HERO[s.leader];
-  const fin = E.heroFinal(s, s.leader);
-  const pct = (f: Fighter) => Math.max(0, (f.hp / f.maxHp) * 100);
-  const cd = Math.max(0, b.player.activeReady - T);
+  const war = lv.war;
+  const heroes = war.heroesP();
   return (
     <div className="battle">
       <div className="stage-bar">
@@ -244,38 +231,24 @@ function BattleView() {
         <button className="gbtn small" disabled={s.stage >= s.maxStage} onClick={() => { s.stage++; s.wave = 1; bump(); }}>▶</button>
         <label className="toggle"><input type="checkbox" checked={s.autoPush} onChange={e => { s.autoPush = e.target.checked; bump(); }} /> {L("自动推进", "Auto-push")}</label>
       </div>
-      <div className={`arena region-${Math.min(4, Math.floor((s.stage - 1) / 10) % 5)}`}>
-        <div className="side me">
-          <div className="hpbar"><i style={{ width: pct(b.player) + "%" }} />{b.player.shield > 0 && b.player.shieldUntil > T && <s style={{ width: Math.min(100, b.player.shield / b.player.maxHp * 100) + "%" }} />}</div>
-          <CountryChar id={s.leader} body={world.bodies[s.leader]} face={world.faces[s.leader]} anim={h.anim} pose={pose} size={220} hat={s.cosmetics.worn} />
-          {recent(me.skill, 1) && me.skillName && <div className="skill-call">{me.skillName}</div>}
-          {lv.pops.filter(p => p.x === "P").map(p => <span key={p.id} className={`pop ${p.cls}`}>{p.text}</span>)}
-        </div>
-        <div className="side foes">
-          {b.enemies.map((e, i) => {
-            const m = MONSTERS.find(x => x.id === lv.monIds[i])!; const le = lv.last[e.id] || {};
-            const mp: Pose = e.dead ? "dead" : recent(le.hit, 0.2) ? "hit" : recent(le.atk, 0.2) ? "attack" : "idle";
-            return (
-              <div key={e.id + lv.monIds[i]} className={`foe ${e.dead ? "gone" : ""}`}>
-                <div className="hpbar small"><i style={{ width: pct(e) + "%" }} /></div>
-                <Monster shape={m.shape} color={m.color} pose={mp} size={lv.elite ? 160 : 104} elite={lv.elite} />
-                <small>{e.name[lang === "zh" ? 0 : 1]}{b.stunned(e) ? " 💫" : ""}</small>
-                {lv.pops.filter(p => p.x === e.id).map(p => <span key={p.id} className={`pop ${p.cls}`}>{p.text}</span>)}
-              </div>
-            );
-          })}
-        </div>
+      <div className={`arena2 region-${Math.min(4, Math.floor((s.stage - 1) / 10) % 5)}`}>
+        <WarScene war={war} />
       </div>
       <div className="battle-hud">
-        <div className="skills">
-          <div className="sk"><b>{h.active.name[lang === "zh" ? 0 : 1]}</b><div className="cdbar"><i style={{ width: `${100 - Math.min(100, cd / ((h.active.cd || 10) * (1 - fin.cdr)) * 100)}%` }} /></div></div>
-          <div className="sk ult"><b>{h.ult.name[lang === "zh" ? 0 : 1]}</b><div className="cdbar"><i style={{ width: `${b.player.energy}%` }} /></div></div>
-          <small>{L("自动战斗中：技能就绪时自动释放。", "Auto battle: skills fire when ready.")}</small>
+        <div className="squad-mini">{heroes.map(h => { const d = E.HERO[h.id]; const cd = h.active ? Math.max(0, h.activeReady - war.t) : 0; return (
+          <div key={h.uid} className={`sqm ${h.dead ? "dead" : ""}`}><b>{hname(h.id, lang)}</b>
+            <div className="hpbar small"><i style={{ width: Math.max(0, h.hp / h.maxHp * 100) + "%" }} /></div>
+            <div className="cdbar"><i style={{ width: `${100 - Math.min(100, cd / (d.active.cd || 10) * 100)}%` }} /></div>
+            <div className="enbar"><i style={{ width: h.energy + "%" }} /></div>
+            <small>{Q.activeName(s, h.id)[lang === "zh" ? 0 : 1]}</small></div>); })}
+          {war.civ && <div className="sqm civ"><b>{hname(war.civ.def.id, lang)}</b><div className="enbar"><i style={{ width: Math.min(100, war.civ.energy / war.civ.def.skill.cost * 100) + "%" }} /></div><small>{war.civ.def.skill.name[lang === "zh" ? 0 : 1]}</small></div>}
+          <small className="dim">{L("自动战斗：技能就绪时自动释放。在“小队”页调整阵型与战术。", "Auto battle: skills fire when ready. Adjust formation & tactics in Squad.")}</small>
+          {war.bonds.size > 0 && <small>{L("羁绊：", "Bonds: ")}{[...war.bonds].join(" · ")}</small>}
         </div>
         <div className="income">
           <span>{L("每秒国库", "Treasury/s")} ≈ {fmtNum(s.rate.t)}</span>
           <span>{L("每秒 GDP", "GDP/s")} ≈ {fmtMoney(s.rate.g, lang)}</span>
-          <span>{L("城市收入/秒", "City income/s")} {fmtNum(E.cityIncome(s, E.heroMods(s, s.leader).econ))}</span>
+          <span>{L("城市收入/秒", "City income/s")} {fmtNum(E.cityIncome(s, E.heroMods(s, s.team.slots.find(Boolean) || s.leader).econ))}</span>
         </div>
         <ul className="loot">{lv.lootLog.map((x, i) => <li key={i}>{x}</li>)}</ul>
       </div>

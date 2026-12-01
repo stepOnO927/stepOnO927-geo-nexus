@@ -63,6 +63,8 @@ export const CFG = {
     pools: {
       hero: { rates: { N: 38, R: 30, SR: 18, SSR: 9, UR: 3.8, LR: 1.0, EX: 0.2 } as Record<Rarity, number>, cost: 400, goldCost: 12 },
       landmark: { rates: { N: 40, R: 30, SR: 17, SSR: 9, UR: 3, LR: 1, EX: 0 } as Record<Rarity, number>, cost: 300, goldCost: 9 },
+      city: { rates: { N: 0, R: 0, SR: 0, SSR: 70, UR: 24, LR: 6, EX: 0 } as Record<Rarity, number>, cost: 900, goldCost: 25 },
+      civ: { rates: { N: 0, R: 0, SR: 30, SSR: 45, UR: 18, LR: 7, EX: 0 } as Record<Rarity, number>, cost: 800, goldCost: 22 },
       weapon: { rates: { N: 38, R: 30, SR: 18, SSR: 9.3, UR: 3.5, LR: 1, EX: 0.2 } as Record<Rarity, number>, cost: 300, goldCost: 9 },
     },
     tenGuaranteeMin: "SR" as Rarity,   // every 10-pull contains at least one SR+
@@ -84,6 +86,10 @@ export const CFG = {
     perLevel: { res: 0.03, com: 0.6, ind: 0.012, fin: 0.015, tour: 0.01, trans: 0, sci: 0.006, pub: 0.012 },
   },
 
+  civ: { awakenShards: 40 },
+  /** UPDATE II attribute formulas (tuned by tests/sim-v2): population → attack frequency, GDP per capita → attack quality */
+  econ: { freqA: 0.6, freqB: 0.55, freqDiv: 10000, qualA: 40, qualB: 80, qualDiv: 1000, spdBase: 0.66, spdPerF: 0.28, atkQualRef: 120, atkQualExp: 0.6 },
+  team: { monsterHpPerHero: 0.45, extraMonstersPerHero: 0.5, bossHpPerHero: 1.0, bossHpScale: 0.55, bossAtkPerHero: 0.25, simDt: 0.1 },
   boss: {
     refresh: { city: 300, regional: 1200 }, maxCharges: 3,
     hpMult: 12, atkMult: 1.5, timeLimit: { city: 120, regional: 150 }, regenPerSec: 0.004, levelGrowth: 1.18,

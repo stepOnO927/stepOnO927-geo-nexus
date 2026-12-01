@@ -7,8 +7,9 @@ import { fx } from "../../core/fx";
 import { CountryChar } from "./Char";
 import { useGame, fmtNum, hname } from "./GdpApp";
 import { GearCard } from "./Panels";
+import { Hero, CivEmblem, CivEntrance } from "./War";
 
-const POOL_NAME: Record<E.Pool, [string, string, string]> = { hero: ["国家召唤池", "Nation Summon", "🌍"], landmark: ["世界地标装备池", "Landmark Gear", "🗼"], weapon: ["奇妙武器池", "Wacky Weapons", "🗡️"] };
+const POOL_NAME: Record<E.Pool, [string, string, string]> = { hero: ["国家召唤池", "Nation Summon", "🌍"], landmark: ["世界地标装备池", "Landmark Gear", "🗼"], weapon: ["奇妙武器池", "Wacky Weapons", "🗡️"], city: ["特殊城市池", "Special Cities", "🏙️"], civ: ["考古发现", "Archaeology", "🏺"] };
 const top = (rs: E.PullResult[]) => rs.reduce<Rarity>((a, r) => (RARITIES.indexOf(r.rarity) > RARITIES.indexOf(a) ? r.rarity : a), "N");
 
 export function GachaPanel() {
@@ -18,13 +19,15 @@ export function GachaPanel() {
   const [res, setRes] = useState<E.PullResult[] | null>(null);
   const [show, setShow] = useState<null | { rarity: Rarity; hero?: string }>(null);
   const [tab, setTab] = useState<"pull" | "rates" | "history">("pull");
+  const [civShow, setCivShow] = useState<string | null>(null);
   const rates = E.effectiveRates(pool);
   const c1 = E.pullCost(s, pool, 1), c10 = E.pullCost(s, pool, 10);
   function go(n: 1 | 10, cur: "treasury" | "gold") {
     const r = E.pull(s, pool, n, cur, E.rngOf(s)); if (!r) { sfx.wrong(); return; }
     bump(); setRes(r);
     const t = top(r); const heroIdx = r.findIndex(x => x.rarity === t);
-    if (RARITIES.indexOf(t) >= RARITIES.indexOf("SSR")) setShow({ rarity: t, hero: pool === "hero" ? r[heroIdx].id : undefined });
+    if (pool === "civ") setCivShow(r[heroIdx].id);
+    else if (RARITIES.indexOf(t) >= RARITIES.indexOf("SSR")) setShow({ rarity: t, hero: pool === "hero" || pool === "city" ? r[heroIdx].id : undefined });
     else { sfx.correct(); }
   }
   const pity = s.pity[pool];
@@ -46,16 +49,18 @@ export function GachaPanel() {
         </div>
         {res && <div className="pull-results">{res.map((r, i) => (
           <div key={i} className={`pr r-${r.rarity}`} style={{ animationDelay: `${i * 60}ms` }}>
-            {pool === "hero" ? <><CountryChar id={r.id} body={world.bodies[r.id]} face={world.faces[r.id]} anim={E.HERO[r.id].anim} pose="victory" size={70} /><b>{hname(r.id, lang)}</b>{r.dupe && <small>{L("重复 → 碎片", "Dupe → shards")} +{r.shards}</small>}</>
+            {pool === "hero" || pool === "city" ? <><Hero id={r.id} pose="victory" size={70} /><b>{hname(r.id, lang)}</b>{r.dupe && <small>{L("重复 → 碎片", "Dupe → shards")} +{r.shards}</small>}</>
+              : pool === "civ" ? <><CivEmblem c={E.CIV[r.id]} size={60} /><b>{hname(r.id, lang)}</b>{r.dupe && <small>{L("重复 → 碎片", "Dupe → shards")} +{r.shards}</small>}</>
               : r.gear && <GearCard g={r.gear} />}
             <i className={`rar r-${r.rarity}`}>{r.rarity}</i>
           </div>))}</div>}
       </>}
       {tab === "rates" && <table className="rates"><thead><tr><th>{L("稀有度", "Rarity")}</th><th>{L("概率", "Rate")}</th><th>{L("可获得", "Contents")}</th></tr></thead><tbody>
-        {RARITIES.filter(r => rates[r] > 0).map(r => <tr key={r}><td><span className={`rar r-${r}`}>{r}</span></td><td>{rates[r].toFixed(2)}%</td><td className="small">{E.poolItems(pool).filter(x => x.rarity === r).map(x => pool === "hero" ? hname(x.id, lang) : E.GEAR[x.id].name[lang === "zh" ? 0 : 1]).join("、")}</td></tr>)}
+        {RARITIES.filter(r => rates[r] > 0).map(r => <tr key={r}><td><span className={`rar r-${r}`}>{r}</span></td><td>{rates[r].toFixed(2)}%</td><td className="small">{E.poolItems(pool).filter(x => x.rarity === r).map(x => pool === "hero" || pool === "city" || pool === "civ" ? hname(x.id, lang) : E.GEAR[x.id].name[lang === "zh" ? 0 : 1]).join("、")}</td></tr>)}
         <tr><td colSpan={3} className="dim small">{L(`同稀有度内每个物品概率相等。第 ${CFG.gacha.softPityStart + 1} 抽起 UR+ 概率每抽 +${CFG.gacha.softPityStep * 100}%，第 ${CFG.gacha.hardPity} 抽必出 UR+；十连第 10 抽若前 9 抽无 SR+ 则必为 SR。`, `Items of the same rarity are equally likely. From pull ${CFG.gacha.softPityStart + 1}, UR+ rate +${CFG.gacha.softPityStep * 100}% per pull; pull ${CFG.gacha.hardPity} is a guaranteed UR+. A 10-pull with no SR+ in the first nine makes the tenth an SR.`)}</td></tr>
       </tbody></table>}
-      {tab === "history" && <table className="rates"><tbody>{s.history.slice(0, 100).map((h, i) => <tr key={i}><td className="dim small">{new Date(h.at).toLocaleString()}</td><td>{POOL_NAME[h.pool][2]}</td><td><span className={`rar r-${h.rarity}`}>{h.rarity}</span></td><td>{h.pool === "hero" ? hname(h.id, lang) : E.GEAR[h.id]?.name[lang === "zh" ? 0 : 1]}</td></tr>)}</tbody></table>}
+      {tab === "history" && <table className="rates"><tbody>{s.history.slice(0, 100).map((h, i) => <tr key={i}><td className="dim small">{new Date(h.at).toLocaleString()}</td><td>{POOL_NAME[h.pool][2]}</td><td><span className={`rar r-${h.rarity}`}>{h.rarity}</span></td><td>{h.pool === "hero" || h.pool === "city" || h.pool === "civ" ? hname(h.id, lang) : E.GEAR[h.id]?.name[lang === "zh" ? 0 : 1]}</td></tr>)}</tbody></table>}
+      {civShow && <div className="gdp-modal" onClick={() => setCivShow(null)}><div className="civ-pull"><CivEntrance id={civShow} /><p className="dim small">{L("点击继续", "Tap to continue")}</p></div></div>}
       {show && <SummonShow rarity={show.rarity} hero={show.hero} onDone={() => setShow(null)} />}
     </div>
   );
@@ -88,7 +93,7 @@ function SummonShow({ rarity, hero, onDone }: { rarity: Rarity; hero?: string; o
       {rarity === "EX" && phase >= 2 && phase < 4 && <div className="shatter">{Array.from({ length: 14 }, (_, i) => <i key={i} style={{ ["--i" as any]: i }} />)}</div>}
       {rarity === "EX" && phase >= 3 && <div className="rainbow" />}
       {reveal && <div className="reveal">
-        {hero ? <CountryChar id={hero} body={world.bodies[hero]} face={world.faces[hero]} anim={E.HERO[hero].anim} pose={rarity === "EX" ? "dance" : "victory"} size={220} /> : <div className="gear-reveal">🎁</div>}
+        {hero ? <Hero id={hero} pose={rarity === "EX" ? "dance" : "victory"} size={220} /> : <div className="gear-reveal">🎁</div>}
         <b className={`rar r-${rarity}`}>{rarity}</b>
         {hero && <span>{hname(hero, lang)} — “{E.HERO[hero].title[lang === "zh" ? 0 : 1]}”</span>}
       </div>}

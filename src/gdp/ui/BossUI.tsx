@@ -8,21 +8,25 @@ import { sfx } from "../../core/sound";
 import { fx } from "../../core/fx";
 import { CountryChar, BossBody, type Pose } from "./Char";
 import { useGame, fmtNum, hname } from "./GdpApp";
+import { SquadBossFight } from "./War";
+import * as Q from "../squad";
+import { BOSS_PHASES } from "../content2";
 
 export function BossPanel() {
   const { s, world, bump } = useGame();
   const { L, lang } = useLang();
   const [fight, setFight] = useState<string | null>(null);
-  if (fight) return <FightView id={fight} onExit={() => { setFight(null); bump(); }} />;
+  if (fight) return <SquadBossFight id={fight} onExit={() => { setFight(null); bump(); }} />;
   const now = Date.now();
   return (
     <div className="panel">
       <h3>{L("城市与省份 Boss", "City & province bosses")}</h3>
-      <p className="dim small">{L(`城市 Boss 每 ${CFG.boss.refresh.city / 60} 分钟、地区 Boss 每 ${CFG.boss.refresh.regional / 60} 分钟获得一次挑战机会（最多储存 ${CFG.boss.maxCharges} 次）。Boss 战需要手动操作；失败不会没收任何已有装备，还会按造成的伤害给予安慰奖励。战胜 Boss 只代表完成虚构挑战，不代表现实中的占领或归属变化。`, `City bosses refresh every ${CFG.boss.refresh.city / 60} min, regional every ${CFG.boss.refresh.regional / 60} min (up to ${CFG.boss.maxCharges} stored). Boss fights are hands-on; losing never takes your gear and pays a consolation by damage dealt. Beating a boss is a fictional challenge, not a real-world claim.`)}</p>
+      <p className="dim small">{L(`城市 Boss 每 ${CFG.boss.refresh.city / 60} 分钟、地区 Boss 每 ${CFG.boss.refresh.regional / 60} 分钟获得一次挑战机会（最多储存 ${CFG.boss.maxCharges} 次）。Boss 战为多阶段小队战：你操控一名角色（可随时切换），队友自动战斗；失败不会没收任何已有装备，还会按造成的伤害给予安慰奖励。战胜 Boss 只代表完成虚构挑战，不代表现实中的占领或归属变化。`, `City bosses refresh every ${CFG.boss.refresh.city / 60} min, regional every ${CFG.boss.refresh.regional / 60} min (up to ${CFG.boss.maxCharges} stored). Boss fights are multi-phase squad fights: you control one character (switch any time) while teammates fight on their own; losing never takes your gear and pays a consolation by damage dealt. Beating a boss is a fictional challenge, not a real-world claim.`)}</p>
       <div className="boss-grid">{BOSSES.map(b => {
-        const st = s.bosses[b.id]; const bf = E.bossFighter(s, b.id);
-        const mine = E.power(E.heroFinal(s, s.leader));
-        const theirs = E.power({ ...E.heroFinal(s, s.leader), atk: bf.base.atk, hp: bf.base.hp, def: bf.base.def, spd: bf.base.spd, crit: bf.mods.crit || 0.05, critDmg: bf.mods.critDmg || 1.5, dodge: bf.mods.dodge || 0, counter: bf.mods.counter || 0, combo: 0, dr: bf.mods.dr || 0 });
+        const st = s.bosses[b.id]; const n = Q.teamIds(s).filter(Boolean).length; const bf = Q.bossSpec(s, b.id, n);
+        const mine = Q.teamPower(s);
+        const theirs = E.power({ ...E.heroFinal(s, s.leader), atk: bf.base.atk, hp: bf.base.hp, def: bf.base.def, spd: bf.base.spd, crit: bf.mods.crit || 0.05, critDmg: bf.mods.critDmg || 1.5, dodge: bf.mods.dodge || 0, counter: bf.mods.counter || 0, combo: 0, dr: bf.mods.dr || 0 }) * 1.6;
+        const phases = BOSS_PHASES[b.id]; const city = E.BOSS_CITY[b.id];
         return (
           <div key={b.id} className={`boss-card ${b.kind}`}>
             <BossBody body={b.shape === "skyline" ? "" : world.bosses[b.shape]} face={world.faces[b.shape] || [50, 60, 15]} color={b.color} size={110} />
@@ -30,7 +34,8 @@ export function BossPanel() {
               <b>{b.name[lang === "zh" ? 0 : 1]} <small>Lv{st.level}</small></b>
               <span className="tag">{b.kind === "city" ? L("城市级", "City") : L("地区级", "Regional")}</span>
               <p className="small">{b.traitDesc[lang === "zh" ? 0 : 1]}</p>
-              <p className="small dim">{b.moves.filter(m => m.type !== "jab").map(m => m.name[lang === "zh" ? 0 : 1]).join(" · ")}</p>
+              <p className="small dim">{phases.map((p, i) => `${i + 1}. ${p.name[lang === "zh" ? 0 : 1]}`).join(" → ")}</p>
+              {city && <p className="small">🧩 {L("掉落城市角色碎片：", "Drops city-character shards: ")}{hname(city, lang)} {s.heroes[city] ? "✓" : `${s.cityShards[city] || 0}/${E.CITY_SHARDS_TO_RECRUIT}`}</p>}
               <p className="small">{L("战力", "Power")} {fmtNum(theirs)} <span className={theirs > mine ? "warn" : "ok"}>{theirs > mine ? L("（高于你）", "(above you)") : ""}</span></p>
               <p className="small">{"⚡".repeat(st.charges)}{"·".repeat(CFG.boss.maxCharges - st.charges)} {st.charges < CFG.boss.maxCharges && <span className="dim">{L("下次", "next")} {Math.max(0, Math.ceil((st.next - now) / 1000))}s</span>}</p>
               <button className="gbtn primary" disabled={st.charges <= 0} onClick={() => { st.charges--; if (st.charges === CFG.boss.maxCharges - 1) st.next = now + CFG.boss.refresh[b.kind] * 1000; setFight(b.id); }}>{L("挑战", "Fight")}</button>

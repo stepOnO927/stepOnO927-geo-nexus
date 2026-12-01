@@ -320,7 +320,7 @@ export interface BossDef { id: string; name: [string, string]; kind: "city" | "r
 export const BOSSES: BossDef[] = [
   { id: "shanghai", name: ["上海", "Shanghai"], kind: "city", shape: "shanghai", color: "#ff6b9a", country: "CHN", trait: "shield", traitDesc: ["高额护盾与经济技能", "Big shields and money skills"], hp: 1.1, atk: 1, def: 1.1,
     moves: [{ type: "jab", name: ["陆家嘴拳", "Lujiazui jab"], mult: 1 }, { type: "slam", name: ["外滩冲击", "Bund Impact"], mult: 3.2 }, { type: "channel", name: ["金融风暴", "Financial Storm"], mult: 4.5 }, { type: "barrage", name: ["摩天楼防御", "Skyscraper Guard"], mult: 0.7, hits: 4 }] },
-  { id: "tokyo", name: ["东京", "Tokyo"], kind: "city", shape: "tokyo", color: "#ff4d4d", country: "JPN", trait: "fast", traitDesc: ["攻击速度极高", "Extremely fast"], hp: 0.9, atk: 0.9, def: 0.9,
+  { id: "tokyo", name: ["东京", "Tokyo"], kind: "city", shape: "tokyo", color: "#ff4d4d", country: "JPN", trait: "fast", traitDesc: ["攻击速度极高", "Extremely fast"], hp: 1.35, atk: 1.25, def: 0.9,
     moves: [{ type: "jab", name: ["山手线", "Yamanote jab"], mult: 0.8 }, { type: "barrage", name: ["高峰期冲刺", "Rush-Hour Sprint"], mult: 0.6, hits: 6 }, { type: "barrage", name: ["轨道连击", "Rail Combo"], mult: 0.7, hits: 5 }, { type: "slam", name: ["新干线", "Shinkansen"], mult: 2.6 }] },
   { id: "newyork", name: ["纽约", "New York City"], kind: "city", shape: "skyline", color: "#ffd24d", country: "USA", trait: "crit", traitDesc: ["高暴击伤害", "Huge crits"], hp: 1, atk: 1.15, def: 1,
     moves: [{ type: "jab", name: ["出租车", "Yellow cab"], mult: 1 }, { type: "slam", name: ["华尔街暴击", "Wall Street Crit"], mult: 4 }, { type: "slam", name: ["曼哈顿重击", "Manhattan Smash"], mult: 3.4 }, { type: "barrage", name: ["地铁连撞", "Subway Rush"], mult: 0.8, hits: 3 }] },

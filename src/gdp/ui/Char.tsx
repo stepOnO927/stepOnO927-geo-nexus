@@ -2,9 +2,9 @@ import React, { useMemo } from "react";
 import { flagUrl, BY_ID } from "../../core/data";
 import type { AnimStyle } from "../content";
 
-export type Pose = "idle" | "walk" | "attack" | "dodge" | "hit" | "dead" | "victory" | "dance" | "skill" | "taunt" | "cry" | "count" | "peek" | "flag";
+export type Pose = "idle" | "walk" | "attack" | "dodge" | "hit" | "dead" | "victory" | "dance" | "skill" | "taunt" | "cry" | "count" | "peek" | "flag" | "wave" | "block" | "counter" | "stun" | "run" | "raise" | "charge";
 type Expr = "smile" | "open" | "ouch" | "dead" | "grin" | "angry" | "sad" | "smug";
-const EXPR: Record<Pose, Expr> = { idle: "smile", walk: "smile", attack: "open", dodge: "smug", hit: "ouch", dead: "dead", victory: "grin", dance: "grin", skill: "angry", taunt: "smug", cry: "sad", count: "grin", peek: "smug", flag: "sad" };
+const EXPR: Record<Pose, Expr> = { idle: "smile", walk: "smile", attack: "open", dodge: "smug", hit: "ouch", dead: "dead", victory: "grin", dance: "grin", skill: "angry", taunt: "smug", cry: "sad", count: "grin", peek: "smug", flag: "sad", wave: "grin", block: "angry", counter: "open", stun: "dead", run: "open", raise: "angry", charge: "angry" };
 
 function bbox(path: string) {
   const nums = path.match(/-?\d+(\.\d+)?/g)?.map(Number) || [0, 0, 100, 100];
@@ -59,12 +59,15 @@ function Hat({ id, x, y, r }: { id?: string; x: number; y: number; r: number }) 
 }
 
 /** A country character: its real outline is the body, filled with its own flag. */
-export function CountryChar({ id, body, face, pose = "idle", anim = "sway", size = 140, hat, flip, className = "" }: {
+export function CountryChar({ id, body, face, pose = "idle", anim = "sway", size = 140, hat, flip, className = "", flag, emblem, weapon }: {
   id: string; body: string; face: [number, number, number]; pose?: Pose; anim?: AnimStyle; size?: number; hat?: string; flip?: boolean; className?: string;
+  /** iso2 flag override (Hong Kong, Macau, Monaco, Vatican) */ flag?: string;
+  /** original game emblem instead of a flag (cities without an official flag in this game) */ emblem?: { color: string; glyph: string };
+  /** weapon icon held at the right-hand anchor */ weapon?: string;
 }) {
   const bb = useMemo(() => bbox(body), [body]);
   const [fx, fy, fr] = face;
-  const iso2 = BY_ID[id]?.flag || id.toLowerCase();
+  const iso2 = flag || BY_ID[id]?.flag || id.toLowerCase();
   const pid = `fl-${id}`;
   const legY = Math.min(100, bb.y1 + 2), legX = fx;
   const armY = Math.min(bb.y1 - 6, fy + fr * 0.7);
@@ -73,7 +76,9 @@ export function CountryChar({ id, body, face, pose = "idle", anim = "sway", size
     <svg className={`cchar pose-${pose} anim-${anim} ${className}`} viewBox="-30 -40 160 175" width={size} height={size * 175 / 160} style={{ transform: flip ? "scaleX(-1)" : undefined }} aria-label={id}>
       <defs>
         <pattern id={pid} patternUnits="userSpaceOnUse" x={bb.x0} y={bb.y0} width={bb.x1 - bb.x0} height={bb.y1 - bb.y0}>
-          <image href={flagUrl(iso2)} x="0" y="0" width={bb.x1 - bb.x0} height={bb.y1 - bb.y0} preserveAspectRatio="xMidYMid slice" />
+          {emblem ? <g><rect width={bb.x1 - bb.x0} height={bb.y1 - bb.y0} fill={emblem.color} /><path d={`M0 ${(bb.y1 - bb.y0) * 0.72}h${bb.x1 - bb.x0}v${(bb.y1 - bb.y0) * 0.1}H0z`} fill="rgba(255,255,255,.45)" />
+            <text x={(bb.x1 - bb.x0) / 2} y={(bb.y1 - bb.y0) * 0.42} fontSize={Math.min(bb.x1 - bb.x0, bb.y1 - bb.y0) * 0.38} textAnchor="middle" fill="rgba(255,255,255,.9)" fontWeight="900">{emblem.glyph}</text></g>
+            : <image href={flagUrl(iso2)} x="0" y="0" width={bb.x1 - bb.x0} height={bb.y1 - bb.y0} preserveAspectRatio="xMidYMid slice" />}
         </pattern>
         <filter id={`ol-${id}`} x="-20%" y="-20%" width="140%" height="140%">
           <feMorphology in="SourceAlpha" operator="dilate" radius="2.2" result="d" /><feFlood floodColor="#1b1b2f" /><feComposite in2="d" operator="in" result="o" />
@@ -89,6 +94,7 @@ export function CountryChar({ id, body, face, pose = "idle", anim = "sway", size
         <g className="arms" stroke="#1b1b2f" strokeWidth={lw} strokeLinecap="round" fill="none">
           <path className="arm l" d={`M${Math.max(bb.x0, fx - fr - 4)} ${armY}l-16 8l-4 -6`} />
           <path className="arm r" d={`M${Math.min(bb.x1, fx + fr + 4)} ${armY}l16 -6l4 -6`} />
+          {weapon && <text className="weapon" x={Math.min(bb.x1, fx + fr + 4) + 18} y={armY - 10} fontSize="16" stroke="none">{weapon}</text>}
         </g>
         <g className="bodywrap" filter={`url(#ol-${id})`}>
           <path className="body" d={body} fill={`url(#${pid})`} fillRule="evenodd" />
@@ -96,6 +102,8 @@ export function CountryChar({ id, body, face, pose = "idle", anim = "sway", size
         <Face x={fx} y={fy} r={fr} expr={EXPR[pose]} />
         <Hat id={hat} x={fx} y={fy} r={fr} />
         {pose === "flag" && <g><path d={`M${fx + fr + 18} ${armY - 4}v-30`} stroke="#5a3a1a" strokeWidth="2" /><path d={`M${fx + fr + 18} ${armY - 34}h18v12h-18z`} fill="#fff" stroke="#999" /></g>}
+        {pose === "stun" && <text className="stars" x={fx - 12} y={fy - fr - 6} fontSize="12">💫</text>}
+        {pose === "block" && <path d={`M${Math.min(bb.x1, fx + fr + 14)} ${armY - 18}q10 18 0 36`} stroke="#9ad7ff" strokeWidth="4" fill="none" opacity=".9" />}
         {pose === "count" && <text x={fx + fr + 12} y={armY - 6} fontSize="16">💵</text>}
       </g>
     </svg>

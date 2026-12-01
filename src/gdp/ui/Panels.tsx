@@ -7,6 +7,9 @@ import { sfx } from "../../core/sound";
 import { fx } from "../../core/fx";
 import { CountryChar, FlagFace } from "./Char";
 import { useGame, fmtNum, fmtMoney, hname } from "./GdpApp";
+import { Hero, TreeSection } from "./War";
+import * as Q from "../squad";
+import { CITY_CHARS } from "../content2";
 
 const T = (x: [string, string], lang: string) => x[lang === "zh" ? 0 : 1];
 export const STAT_LABEL: Record<string, [string, string]> = {
@@ -35,22 +38,22 @@ export function RosterPanel() {
   const [sel, setSel] = useState(s.leader);
   const def = E.HERO[sel], inst = s.heroes[sel];
   const owned = !!inst;
-  const fin = owned ? E.heroFinal(s, sel) : null;
-  const order = [...HEROES].sort((a, b) => (s.heroes[b.id] ? 1 : 0) - (s.heroes[a.id] ? 1 : 0) || RARITIES.indexOf(b.rarity) - RARITIES.indexOf(a.rarity));
+  const fin = owned ? Q.heroFinalV2(s, sel) : null;
+  const order = [...HEROES, ...CITY_CHARS.map(c => E.HERO[c.id])].sort((a, b) => (s.heroes[b.id] ? 1 : 0) - (s.heroes[a.id] ? 1 : 0) || RARITIES.indexOf(b.rarity) - RARITIES.indexOf(a.rarity));
   return (
     <div className="panel two">
       <div className="grid-heroes">
         {order.map(h => (
           <button key={h.id} className={`hcard r-${h.rarity} ${sel === h.id ? "on" : ""} ${s.heroes[h.id] ? "" : "locked"}`} onClick={() => setSel(h.id)}>
-            <CountryChar id={h.id} body={world.bodies[h.id]} face={world.faces[h.id]} anim={h.anim} size={70} />
+            <Hero id={h.id} size={70} />
             <b>{hname(h.id, lang)}</b><small className={`rar r-${h.rarity}`}>{h.rarity}</small>
             {s.heroes[h.id] ? <em>Lv{s.heroes[h.id].level} {"★".repeat(s.heroes[h.id].stars)}</em> : <em>{L("未获得", "Not owned")}</em>}
-            {s.leader === h.id && <i className="lead">{L("出战", "Leader")}</i>}
+            {s.team.slots.includes(h.id) && <i className="lead">{L("出战", "In squad")}</i>}
           </button>))}
       </div>
       <div className="detail">
         <div className="detail-head">
-          <CountryChar id={sel} body={world.bodies[sel]} face={world.faces[sel]} anim={def.anim} pose={owned ? "dance" : "idle"} size={150} hat={sel === s.leader ? s.cosmetics.worn : undefined} />
+          <Hero id={sel} pose={owned ? "dance" : "idle"} size={150} />
           <div>
             <h2>{hname(sel, lang)} <small className={`rar r-${def.rarity}`}>{def.rarity}</small></h2>
             <div className="title">“{T(def.title, lang)}”</div>
@@ -59,7 +62,7 @@ export function RosterPanel() {
               <button className="gbtn primary" disabled={s.res.treasury < E.heroLevelCost(s, inst)} onClick={() => { if (E.levelUp(s, sel)) { sfx.correct(); bump(); } }}>{L("升级", "Level up")} 💰{fmtNum(E.heroLevelCost(s, inst))}</button>
               <button className="gbtn" onClick={() => { let n = 0; while (n < 10 && E.levelUp(s, sel)) n++; if (n) { sfx.correct(); bump(); } }}>×10</button>
               <button className="gbtn" disabled={inst.stars >= CFG.awaken.maxStars || inst.shards < CFG.awaken.shardCost[inst.stars]} onClick={() => { if (E.awaken(s, sel)) { sfx.victory(); fx.pop(innerWidth * 0.7, 200, 50); bump(); } }}>{L("觉醒", "Awaken")} ★{inst.stars} ({inst.shards}/{CFG.awaken.shardCost[inst.stars] ?? "—"})</button>
-              {s.leader !== sel && <button className="gbtn" onClick={() => { s.leader = sel; bump(); }}>{L("设为出战", "Set leader")}</button>}
+              {!s.team.slots.includes(sel) && <button className="gbtn" onClick={() => { const i = s.team.slots.indexOf(null); if (i >= 0) { s.team.slots[i] = sel; bump(); } }} disabled={!s.team.slots.includes(null)}>{L("加入小队", "Add to squad")}</button>}
             </div>}
           </div>
         </div>
@@ -67,10 +70,13 @@ export function RosterPanel() {
           <p><b>{L("普攻", "Basic")} · {T(def.normal.name, lang)}</b></p>
           <p><b>{L("被动", "Passive")} · {T(def.passive.name, lang)}</b> {T(def.passive.desc, lang)}</p>
           {def.passive.unlock && <p className={owned && E.unlockActive(s, sel) ? "unlocked" : "dim"}><b>{L("成长特性", "Growth trait")} · {T(def.passive.unlock.name, lang)}</b> {T(def.passive.unlock.desc, lang)}</p>}
-          <p><b>{L("主动", "Active")} · {T(def.active.name, lang)}</b> ({def.active.cd}s) {T(def.active.desc, lang)}</p>
+          <p><b>{L("主动", "Active")} · {T(owned ? Q.activeName(s, sel) : def.active.name, lang)}</b> ({def.active.cd}s) {T(owned ? Q.activeDesc(s, sel) : def.active.desc, lang)}</p>
           <p><b>{L("终极", "Ultimate")} · {T(def.ult.name, lang)}</b> {T(def.ult.desc, lang)}</p>
           <p className="dim">{L("弱点：", "Weakness: ")}{T(def.weak, lang)}</p>
+          {E.CITY[sel] && <p className="dim small">{E.CITY[sel].emblem === "flag" ? L("身体纹理使用该地区的官方旗帜。", "Body texture uses the territory's official flag.") : L("城市纹章为本游戏原创设计，不代表官方市徽。", "City emblem is an original game design, not an official city symbol.")} {L("轮廓：", "Outline: ")}{(world as any).cityChars?.[sel]?.outline}</p>}
+          {!owned && E.CITY[sel] && <p className="small">{L("获取：城市召唤池；部分城市可由对应城市 Boss 碎片招募", "Get it from the City pool; some cities are also recruited with shards from their city boss")} {s.cityShards[sel] ? `(${s.cityShards[sel]}/${E.CITY_SHARDS_TO_RECRUIT})` : ""}</p>}
         </div>
+        {owned && <TreeSection id={sel} />}
         {fin && <div className="stats">
           <StatBar k="atk" v={fin.atk} grade={def.grade.atk} /><StatBar k="hp" v={fin.hp} grade={def.grade.hp} />
           <StatBar k="def" v={fin.def} grade={def.grade.def} /><StatBar k="spd" v={fin.spd} grade={def.grade.spd} />

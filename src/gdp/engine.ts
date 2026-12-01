@@ -1,4 +1,6 @@
 // GDP WARS game state + systems (pure functions over a Save; UI calls these).
+import { CITY_CHARS, CIVS, FORMATIONS, type CityCharDef, type CivDef } from "./content2";
+import { DEFAULT_TACTICS, type Tactics } from "./war";
 import { CFG, RARITIES, stageScale, type Rarity } from "./config";
 import { HEROES, LANDMARKS, WEAPONS, MONSTERS, BOSSES, GACHA_WEAPON_IDS, CAT_SLOT, SUB_POOL, SUB_RANGE, type HeroDef, type GearDef, type Econ, type Slot, type BossDef } from "./content";
 import { Battle, fighter, finalize, type Fighter, type ModMap, type Final } from "./combat";
@@ -12,9 +14,9 @@ export interface HeroInst { id: string; level: number; stars: number; shards: nu
 export interface CityState { en: string; zh: string; ll: [number, number]; kind: string; d: Record<District, number> }
 export interface Loadout { core?: string; weapon?: string; defense?: string; plaza: string[] }
 export interface PullRec { pool: Pool; id: string; rarity: Rarity; at: number }
-export type Pool = "hero" | "landmark" | "weapon";
+export type Pool = "hero" | "landmark" | "weapon" | "city" | "civ";
 export interface Save {
-  v: 1; seed: number; rng: number; created: number; lastSeen: number; playSeconds: number;
+  v: 1 | 2; seed: number; rng: number; created: number; lastSeen: number; playSeconds: number;
   country: string; leader: string;
   res: { gdp: number; treasury: number; gold: number; kp: number; mats: number };
   heroes: Record<string, HeroInst>; gear: GearInst[]; equip: Record<string, Loadout>; uidSeq: number;
@@ -26,11 +28,25 @@ export interface Save {
   kpSynced: number; linked: string[]; cosmetics: { owned: string[]; worn?: string };
   rate: { t: number; g: number }; // rolling treasury/gdp per second (for offline gains)
   stats: { kills: number; elites: number; bossWins: number; races: number; raceWins: number; pulls: number };
+  // ---- UPDATE II (save v2) ----
+  team: TeamCfg; presets: { name: string; team: TeamCfg }[]; skillRoute: Record<string, string>;
+  civs: Record<string, { shards: number; awakened: boolean }>; cityShards: Record<string, number>; tactics: Tactics;
 }
 
-export const SAVE_KEY = "geonexus.gdp.v1";
+export interface TeamCfg { slots: (string | null)[]; formation: string; civ: string | null }
+export const SAVE_KEY = "geonexus.gdp.v1"; // key kept so v1 saves are found and migrated in place
+export const CITY_SHARDS_TO_RECRUIT = 30;
+/** City characters are registered as heroes so levels, stars, gear and the skill tree work for them unchanged. */
+export const CITY = Object.fromEntries(CITY_CHARS.map(c => [c.id, c])) as Record<string, CityCharDef>;
+export const CIV = Object.fromEntries(CIVS.map(c => [c.id, c])) as Record<string, CivDef>;
+export function cityHeroDef(c: CityCharDef): HeroDef {
+  return { id: c.id, rarity: c.rarity, title: c.title, build: c.build, base: { atk: 12, hp: c.hp, def: c.def, spd: 1, crit: 0.05, critDmg: 1.5, acc: 1, ...c.extra }, grade: c.grade,
+    normal: { name: ["城市旗弹", "City shot"], mult: 1 }, passive: { name: c.passive.name, desc: c.passive.desc, mods: c.passive.mods },
+    active: { name: c.active.name, desc: c.active.desc, cd: c.active.cd, fx: c.active.fx as any }, ult: { name: c.ult.name, desc: c.ult.desc, fx: c.ult.fx as any },
+    weak: ["城市角色：数据为城市人口与所属国家/地区人均 GDP（口径见数据说明）。", "City character: city population + national/territory GDP per capita (see data notes)."], anim: c.anim };
+}
 export const STARTERS = HEROES.filter(h => h.starter).map(h => h.id);
-export const HERO = Object.fromEntries(HEROES.map(h => [h.id, h])) as Record<string, HeroDef>;
+export const HERO = Object.fromEntries([...HEROES, ...CITY_CHARS.map(cityHeroDef)].map(h => [h.id, h])) as Record<string, HeroDef>;
 export const GEAR = Object.fromEntries([...LANDMARKS, ...WEAPONS].map(g => [g.id, g])) as Record<string, GearDef>;
 export const BOSS = Object.fromEntries(BOSSES.map(b => [b.id, b])) as Record<string, BossDef>;
 
@@ -39,15 +55,17 @@ export interface WorldData { countries: Record<string, { gdp: number; gdpYear: n
 export function newSave(starter: string, world: WorldData, seed = Date.now() % 2147483647, now = Date.now()): Save {
   const cities = world.countries[starter].cities.slice(0, 4).map(c => ({ en: c.en, zh: c.zh, ll: c.ll, kind: c.kind, d: Object.fromEntries(DISTRICTS.map(k => [k, 0])) as Record<District, number> }));
   const s: Save = {
-    v: 1, seed, rng: seed, created: now, lastSeen: now, playSeconds: 0, country: starter, leader: starter,
+    v: 2, seed, rng: seed, created: now, lastSeen: now, playSeconds: 0, country: starter, leader: starter,
     res: { gdp: Math.max(40, world.countries[starter].gdp), treasury: 200, gold: 10, kp: 0, mats: 0 },
     heroes: { [starter]: { id: starter, level: 1, stars: 0, shards: 0 } }, gear: [], equip: { [starter]: { plaza: [] } }, uidSeq: 1,
     stage: 1, wave: 1, maxStage: 1, autoPush: true, retreatUntil: 0, cities, routes: [],
     bosses: Object.fromEntries(BOSSES.map(b => [b.id, { charges: 1, next: now + CFG.boss.refresh[b.kind] * 1000, level: 0, wins: 0 }])),
-    pity: { hero: { sinceTop: 0, total: 0 }, landmark: { sinceTop: 0, total: 0 }, weapon: { sinceTop: 0, total: 0 } }, history: [],
+    pity: { hero: { sinceTop: 0, total: 0 }, landmark: { sinceTop: 0, total: 0 }, weapon: { sinceTop: 0, total: 0 }, city: { sinceTop: 0, total: 0 }, civ: { sinceTop: 0, total: 0 } }, history: [],
     worldHours: 0, overtaken: [], titles: [], trophies: [], kpSynced: -1, linked: [], cosmetics: { owned: [] },
     rate: { t: 0, g: 0 }, stats: { kills: 0, elites: 0, bossWins: 0, races: 0, raceWins: 0, pulls: 0 },
+    team: { slots: [starter, null, null, null, null], formation: "2-3", civ: null }, presets: [], skillRoute: {}, civs: {}, cityShards: {}, tactics: { ...DEFAULT_TACTICS },
   };
+  s.pity.city = { sinceTop: 0, total: 0 }; s.pity.civ = { sinceTop: 0, total: 0 };
   // starter kit: a convenience store + a ruler so every system is visible from minute one
   addGear(s, "konbini", mulberry32(seed)); addGear(s, "ruler", mulberry32(seed + 1));
   s.equip[starter] = { plaza: [s.gear[0].uid], weapon: s.gear[1].uid };
@@ -56,10 +74,25 @@ export function newSave(starter: string, world: WorldData, seed = Date.now() % 2
 
 /** Validates a parsed save; returns null if unusable (caller falls back to a new game). */
 export function validate(x: any): Save | null {
-  if (!x || x.v !== 1 || typeof x.country !== "string" || !HERO[x.leader] || !x.res || !isFinite(x.res.gdp)) return null;
+  if (!x || (x.v !== 1 && x.v !== 2) || typeof x.country !== "string" || !HERO[x.leader] || !x.res || !isFinite(x.res.gdp)) return null;
   for (const k of ["gdp", "treasury", "gold", "kp", "mats"]) if (!isFinite(x.res[k]) || x.res[k] < 0) x.res[k] = 0;
   x.gear = (x.gear || []).filter((g: GearInst) => GEAR[g.id]);
   for (const b of BOSSES) if (!x.bosses?.[b.id]) (x.bosses ||= {})[b.id] = { charges: 1, next: Date.now(), level: 0, wins: 0 };
+  return migrate(x);
+}
+/** v1 → v2: the single leader becomes slot 1 of a 5-person team; everything else is kept. */
+export function migrate(x: any): Save {
+  for (const id of Object.keys(x.heroes || {})) if (!HERO[id]) delete x.heroes[id];
+  if (!x.heroes[x.leader]) x.leader = Object.keys(x.heroes)[0] || x.country;
+  if (x.v === 1 || !x.team) x.team = { slots: [x.leader, null, null, null, null], formation: "2-3", civ: null };
+  x.team.slots = Array.from({ length: 5 }, (_, i) => { const id = x.team.slots?.[i]; return id && x.heroes[id] ? id : null; });
+  if (!x.team.slots.some(Boolean)) x.team.slots[0] = x.leader;
+  if (!FORMATIONS.some(f => f.id === x.team.formation)) x.team.formation = "2-3";
+  x.presets ||= []; x.skillRoute ||= {}; x.civs ||= {}; x.cityShards ||= {}; x.tactics ||= { ...DEFAULT_TACTICS };
+  for (const id of Object.keys(x.civs)) if (!CIV[id]) delete x.civs[id];
+  if (x.team.civ && !x.civs[x.team.civ]) x.team.civ = null;
+  x.pity.city ||= { sinceTop: 0, total: 0 }; x.pity.civ ||= { sinceTop: 0, total: 0 };
+  x.v = 2;
   return x as Save;
 }
 export const rngOf = (s: Save): Rng => { const r = mulberry32(s.rng); return () => { const v = r(); s.rng = (s.rng + 0x6d2b79f5) >>> 0; return v; }; };
@@ -385,7 +418,8 @@ export function cityEffects(s: Save, econ: Econ = {}) {
 export function cityIncome(s: Save, econ: Econ = {}) { return cityEffects(s, econ).income * stageScale(s.maxStage); }
 
 // ---------------- gacha ----------------
-export const poolItems = (p: Pool) => (p === "hero" ? HEROES.map(h => ({ id: h.id, rarity: h.rarity })) : p === "landmark" ? LANDMARKS.map(g => ({ id: g.id, rarity: g.rarity })) : WEAPONS.filter(w => GACHA_WEAPON_IDS.includes(w.id)).map(g => ({ id: g.id, rarity: g.rarity })));
+export const poolItems = (p: Pool): { id: string; rarity: Rarity }[] => (p === "hero" ? HEROES.map(h => ({ id: h.id, rarity: h.rarity })) : p === "landmark" ? LANDMARKS.map(g => ({ id: g.id, rarity: g.rarity }))
+  : p === "city" ? CITY_CHARS.map(c => ({ id: c.id, rarity: c.rarity })) : p === "civ" ? CIVS.map(c => ({ id: c.id, rarity: c.rarity })) : WEAPONS.filter(w => GACHA_WEAPON_IDS.includes(w.id)).map(g => ({ id: g.id, rarity: g.rarity })));
 export function effectiveRates(p: Pool): Record<Rarity, number> {
   // rarities with no items in a pool are removed and the rest renormalised (published table = these numbers)
   const rates = { ...CFG.gacha.pools[p].rates }; const items = poolItems(p);
@@ -429,7 +463,10 @@ export function pull(s: Save, p: Pool, n: 1 | 10, currency: "treasury" | "gold",
     const items = poolItems(p).filter(x => x.rarity === r);
     const it = items[Math.floor(rng() * items.length)];
     const res: PullResult = { id: it.id, rarity: r };
-    if (p === "hero") {
+    if (p === "civ") {
+      if (s.civs[it.id]) { const sh = CFG.rarity.shardsOnDupe[r]; s.civs[it.id].shards += sh; res.dupe = true; res.shards = sh; }
+      else s.civs[it.id] = { shards: 0, awakened: false };
+    } else if (p === "hero" || p === "city") {
       if (s.heroes[it.id]) { const sh = CFG.rarity.shardsOnDupe[r]; s.heroes[it.id].shards += sh; res.dupe = true; res.shards = sh; }
       else { s.heroes[it.id] = { id: it.id, level: 1, stars: 0, shards: 0 }; s.equip[it.id] ||= { plaza: [] }; }
     } else res.gear = addGear(s, it.id, rng);
@@ -511,12 +548,21 @@ export function bossReward(s: Save, id: string, won: boolean, dmgFrac: number, r
   const minR = Math.min(5, 2 + Math.floor(lvl / 2) + (b.kind === "regional" ? 1 : 0)); // SR+ guaranteed, better with level
   const pool = [...LANDMARKS, ...WEAPONS.filter(w => GACHA_WEAPON_IDS.includes(w.id))].filter(g => RARITIES.indexOf(g.rarity) >= minR && RARITIES.indexOf(g.rarity) <= minR + 1);
   r.gear = addGear(s, pool[Math.floor(rng() * pool.length)].id, rng);
-  const owned = Object.keys(s.heroes); const hid = owned[Math.floor(rng() * owned.length)];
-  r.shards = { id: hid, n: 4 + lvl }; s.heroes[hid].shards += r.shards.n;
+  // city bosses drop shards of their special city character (30 recruit it; later shards go to its stars)
+  const cityId = BOSS_CITY[id];
+  if (cityId) { r.shards = { id: cityId, n: 10 + lvl }; addCityShards(s, cityId, r.shards.n); }
+  else { const owned = Object.keys(s.heroes); const hid = owned[Math.floor(rng() * owned.length)]; r.shards = { id: hid, n: 4 + lvl }; s.heroes[hid].shards += r.shards.n; }
   const title = `${b.name[0]}挑战者`;
   if (!s.titles.includes(title)) { s.titles.push(title); r.title = title; }
   return r;
 }
+export const BOSS_CITY: Record<string, string> = { shanghai: "C_SHA", tokyo: "C_TYO", newyork: "C_NYC", hongkong: "C_HKG", dubai: "C_DXB" };
+export function addCityShards(s: Save, id: string, n: number) {
+  if (s.heroes[id]) { s.heroes[id].shards += n; return; }
+  s.cityShards[id] = (s.cityShards[id] || 0) + n;
+  if (s.cityShards[id] >= CITY_SHARDS_TO_RECRUIT) { s.heroes[id] = { id, level: 1, stars: 0, shards: s.cityShards[id] - CITY_SHARDS_TO_RECRUIT }; s.equip[id] ||= { plaza: [] }; delete s.cityShards[id]; }
+}
+export function awakenCiv(s: Save, id: string): boolean { const c = s.civs[id]; if (!c || c.awakened || c.shards < CFG.civ.awakenShards) return false; c.shards -= CFG.civ.awakenShards; c.awakened = true; return true; }
 export function applyBossReward(s: Save, id: string, won: boolean, r: BossReward) {
   s.res.treasury += r.treasury; s.res.gold += r.gold;
   if (won) { s.bosses[id].level++; s.bosses[id].wins++; s.stats.bossWins++; }

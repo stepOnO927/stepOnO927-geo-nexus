@@ -109,7 +109,7 @@ export class Battle {
     const d = dur * Math.pow(c.mult, n);          // diminishing returns
     dst.stunLog.push(this.t);
     dst.stunUntil = Math.max(dst.stunUntil, this.t + d);
-    if (n + 1 >= c.immuneAfter) { dst.immuneUntil = this.t + d + c.immuneTime; dst.stunLog = []; }
+    if (n + 1 >= c.immuneAfter) { dst.immuneUntil = dst.stunUntil + c.immuneTime; dst.stunLog = []; }
     this.ev.push({ t: this.t, k: "stun", dst: dst.id, dur: d });
   }
 

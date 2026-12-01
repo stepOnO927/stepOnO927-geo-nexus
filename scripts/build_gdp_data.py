@@ -197,3 +197,97 @@ json.dump({"source": "Natural Earth 10m admin-0/admin-1/populated places; GDP_MD
 print("gdp world.json", round(os.path.getsize(os.path.join(OUT, "world.json")) / 1e3), "KB")
 print({k: len(v) for k, v in bodies.items()})
 print("no-gdp:", [c for c, v in countries.items() if v["gdp"] <= 0], "few cities:", {c: len(v["cities"]) for c, v in countries.items() if len(v["cities"]) < 3})
+
+# =====================================================================
+# UPDATE II data: population / GDP-per-capita (World Bank, uniform year),
+# special city characters, ancient-civilisation outlines (single year each).
+# =====================================================================
+import csv
+YEAR = 2023
+wb_gdp, wb_pop = {}, {}
+for r in csv.DictReader(open(f"{SRC}/gdp/data/gdp.csv", encoding="utf-8")): wb_gdp[(r["Country Code"], int(r["Year"]))] = float(r["Value"])
+for r in csv.DictReader(open(f"{SRC}/population/data/population.csv", encoding="utf-8")): wb_pop[(r["Country Code"], int(float(r["Year"])))] = float(r["Value"])
+stats = {}
+for cid in ids:
+    if (cid, YEAR) in wb_gdp and (cid, YEAR) in wb_pop:
+        y = YEAR
+    else:  # same source, latest year where both exist
+        ys = [y for y in range(YEAR, 1990, -1) if (cid, y) in wb_gdp and (cid, y) in wb_pop]
+        y = ys[0] if ys else None
+    if y:
+        p, g = wb_pop[(cid, y)], wb_gdp[(cid, y)]
+        stats[cid] = {"pop": int(p), "gdppc": round(g / p, 1), "year": y, "src": "World Bank SP.POP.TOTL & NY.GDP.MKTP.CD (current US$)", "uniform": y == YEAR}
+    else:
+        ne = ne0[NE_CODE.get(cid, cid)]
+        p = max(1, int(ne["POP_EST"])); g = ne["GDP_MD"] * 1e6
+        stats[cid] = {"pop": p, "gdppc": round(g / p, 1) if g > 0 else None, "year": int(ne["GDP_YEAR"]), "src": "Natural Earth POP_EST & GDP_MD (no World Bank series)", "uniform": False}
+
+ne0_10 = {f["properties"]["ADM0_A3"]: f for f in load(f"{SRC}/ne/geojson/ne_10m_admin_0_countries.geojson")["features"]}
+def a0(code):
+    g = ne0_10[code]["geometry"]; return g["coordinates"] if g["type"] == "MultiPolygon" else [g["coordinates"]]
+def place(name, a3):
+    c = [f["properties"] for f in places if f["properties"]["NAME"] == name and f["properties"]["ADM0_A3"] == a3]
+    return max(c, key=lambda p: p["POP_MAX"])
+CITIES = {
+    # id: (place name, country, outline source label, polys or None for landmark model)
+    "C_SHA": ("Shanghai", "CHN", "admin-1 CN-SH", a1(lambda q: q["iso_3166_2"] == "CN-SH")),
+    "C_TYO": ("Tokyo", "JPN", "admin-1 JP-13 (main area)", a1(lambda q: q["iso_3166_2"] == "JP-13")),
+    "C_NYC": ("New York", "USA", "landmark model (skyline)", None),
+    "C_HKG": ("Hong Kong", "HKG", "admin-0 HKG", a0("HKG")),
+    "C_DXB": ("Dubai", "ARE", "admin-1 Dubai emirate", a1(lambda q: q["adm0_a3"] == "ARE" and q["name"] == "Dubay")),
+    "C_LAS": ("Las Vegas", "USA", "landmark model (neon sign)", None),
+    "C_VCE": ("Venice", "ITA", "admin-1 Venezia (metropolitan city)", a1(lambda q: q["adm0_a3"] == "ITA" and q["name"] == "Venezia")),
+    "C_VAT": ("Vatican City", "VAT", "admin-0 VAT", a0("VAT")),
+    "C_MFM": ("Macau", "MAC", "admin-0 MAC", a0("MAC")),
+    "C_REK": ("Reykjavík", "ISL", "admin-1 Reykjavík", a1(lambda q: q["adm0_a3"] == "ISL" and q["name"] == "Reykjavík")),
+    "C_MCO": ("Monaco", "MCO", "admin-0 MCO", a0("MCO")),
+    "C_IST": ("Istanbul", "TUR", "admin-1 Istanbul (metropolitan municipality)", a1(lambda q: q["adm0_a3"] == "TUR" and q["name"] == "Istanbul")),
+}
+NATIONAL = {"HKG": "CHN", "MAC": "CHN"}  # GDP per capita proxy for SARs uses their own WB series below
+city_out = {}
+for cid, (nm, a3, label, polys) in CITIES.items():
+    p = place(nm, a3)
+    natl = a3
+    gpc = None; gy = None
+    for y in range(YEAR, 2000, -1):
+        if (natl, y) in wb_gdp and (natl, y) in wb_pop: gpc = wb_gdp[(natl, y)] / wb_pop[(natl, y)]; gy = y; break
+    if gpc is None: gpc = stats.get(a3, {}).get("gdppc"); gy = stats.get(a3, {}).get("year")
+    body = outline(polys, keep_km=80, min_frac=0.02) if polys else ""
+    city_out[cid] = {"en": nm, "zh": p.get("NAME_ZH") or nm, "country": a3, "pop": int(p["POP_MAX"]), "popSrc": "Natural Earth populated places POP_MAX (urban agglomeration)",
+                     "gdppc": round(gpc, 1) if gpc else None, "gdppcYear": gy, "gdppcSrc": f"World Bank, {a3} national/territory GDP per capita (city GDP not used)", "outline": label, "body": body,
+                     "face": face(body) if body else [50, 62, 15]}
+
+# ---- ancient civilisations: one year per civilisation (historical-basemaps, GPL-3.0) ----
+HB = f"{SRC}/historical-basemaps/geojson"
+CIVS = {
+    "ROM": ("world_100", "Roman Empire", 100), "CAR": ("world_bc300", "Carthaginian Empire", -300), "KHW": ("world_1200", "Khwarazmian dynasty", 1200),
+    "HAN": ("world_bc1", "Han", -1), "TANG": ("world_800", "Tang Empire", 800), "BYZ": ("world_1000", "Byzantine Empire", 1000),
+    "MAC": ("world_bc323", "Empire of Alexander", -323), "SAS": ("world_600", "Sasanian Empire", 600), "EGY": ("world_bc1500", "Egypt", -1500),
+    "MON": ("world_1279", "Mongol Empire", 1279), "MING": ("world_1500", "Ming Chinese Empire", 1500), "INC": ("world_1500", "Inca Empire", 1500),
+    "AZT": ("world_1500", "Aztec Empire", 1500), "XIA": ("world_1100", "Xixia", 1100), "ABB": ("world_800", "Abbasid Caliphate", 800),
+    "DAL": (None, "Dali Kingdom", None),
+}
+civ_out = {}
+for cid, (fn, nm, year) in CIVS.items():
+    if not fn:
+        civ_out[cid] = {"name": nm, "year": None, "body": "", "face": [50, 55, 18], "precision": None, "source": "not in historical-basemaps — no outline shown"}
+        continue
+    g = load(f"{HB}/{fn}.geojson")["features"]
+    polys, prec = [], set()
+    for f in g:
+        pr = f["properties"]
+        if pr.get("NAME") == nm or pr.get("SUBJECTO") == nm:
+            gg = f["geometry"]; polys += gg["coordinates"] if gg["type"] == "MultiPolygon" else [gg["coordinates"]]
+            prec.add(pr.get("BORDERPRECISION"))
+    assert polys, cid
+    body = outline(polys, keep_km=6000, min_frac=0.01, eps=0.7)
+    civ_out[cid] = {"name": nm, "year": year, "body": body, "face": face(body), "precision": sorted(p for p in prec if p is not None),
+                    "source": f"aourednik/historical-basemaps {fn}.geojson (GPL-3.0); features with NAME or SUBJECTO = '{nm}'"}
+
+w = load(os.path.join(OUT, "world.json"))
+w["stats"] = stats; w["statsYear"] = YEAR; w["cityChars"] = city_out
+json.dump(w, open(os.path.join(OUT, "world.json"), "w"), ensure_ascii=False, separators=(",", ":"))
+json.dump({"license": "GPL-3.0 (derived from aourednik/historical-basemaps)", "civs": civ_out}, open(os.path.join(OUT, "civs.json"), "w"), ensure_ascii=False, separators=(",", ":"))
+print("stats", len(stats), "non-uniform:", {k: (v["year"], v["src"][:12]) for k, v in stats.items() if not v["uniform"]})
+print("cities", {k: (v["pop"], round(v["gdppc"] or 0), len(v["body"])) for k, v in city_out.items()})
+print("civs", {k: (v["year"], len(v["body"])) for k, v in civ_out.items()})
