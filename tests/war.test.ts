@@ -77,6 +77,7 @@ test("§4 weapon trajectories: slash pierces a line, boomerang returns and hits 
 });
 
 test("§5 Nauru's signature 小岛奇兵！！！ summons mini-Naurus that walk, attack (their own bullets) and die", () => {
+  setSystemTime(new Date(1000)); // world events rotate with the clock and can add extra summons
   const s = squadSave(["NRU"], 30);
   expect(Q.activeName(s, "NRU")[0]).toBe("小岛奇兵！！！");
   expect(SIGNATURE.NRU[0].nodes.find(n => n.lv === 25)!.name[0]).toBe("小岛奇兵！！！");
@@ -91,6 +92,7 @@ test("§5 Nauru's signature 小岛奇兵！！！ summons mini-Naurus that walk,
   for (let i = 0; i < 300; i++) war.tick();
   expect(minis.every(m => m.dead)).toBe(true); // they die (killed or expired) with a death event
   expect(war.ev.filter(e => e.k === "death" && minis.some(m => m.uid === (e as any).dst)).length).toBe(3);
+  setSystemTime();
 });
 
 test("§6 summon caps: ≤6 per owner, ≤12 per team", () => {

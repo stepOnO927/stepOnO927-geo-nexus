@@ -28,12 +28,12 @@ export default function CapitalStrike() {
   if (!cfg) return (
     <div className="screen"><TopBar code="05" title="CAPITAL STRIKE" />
       <div className="setup">
-        <p className="lead">{L("和精确定位一样，但目标是首都：在无边界地图上点出首都的位置。离首都越近分越高——10 km 以内满分 1000，2000 km 以外 0 分，中间按真实球面距离连续计分，精确到 0.1 分。", "Like Precision Strike, but you pin the capital city on a borderless map. The closer, the more points: within 10 km = 1000, beyond 2000 km = 0, continuous in between on the true great-circle distance, to 0.1 point.")}</p>
+        <p className="lead">{L("和精确定位一样，但目标是首都：在无边界地图上点出首都的位置。离首都越近分越高——10 km 以内满分 1000，越远分越低但永远不是 0（地球另一面也有 20 分），按真实球面距离连续计分，精确到 0.1 分。", "Like Precision Strike, but you pin the capital city on a borderless map. The closer, the more points: within 10 km = 1000, falling with distance but never to 0 (even the far side of the planet earns 20), continuous on the true great-circle distance, to 0.1 point.")}</p>
         <Seg label={L("回合", "ROUNDS")} value={rounds} onChange={setRounds} options={[[5, "5"], [10, "10"], [20, "20"]]} />
         <Seg label={L("目标", "TARGETS")} value={pl} onChange={setPl} options={[["std", L("标准", "Standard")], ["all", L("全部195国", "All 195")], ["hard", L("冷门首都", "Obscure")]]} />
         <Seg label={L("提示", "PROMPT")} value={sc} onChange={setSc} options={[[1, L("首都 + 国家", "Capital + country")], [0, L("只给首都名", "Capital only")]]} />
         <button className="btn primary big" onClick={() => setCfg({ rounds, pool: pl, showCountry: !!sc })}>{L("开始", "START")} ▸</button>
-        <p className="fine">{L("计分：≤10 km → 1000；10–50 km 1000→900；50–100 km →800；100–250 km →600；250–500 km →400；500–1000 km →200；1000–2000 km →0。各段之间线性，每多 1 km 至少少 0.2 分。首都坐标来自 Natural Earth。", "Scoring: ≤10 km → 1000; 10–50 km 1000→900; 50–100 →800; 100–250 →600; 250–500 →400; 500–1000 →200; 1000–2000 →0, linear between anchors — every extra km costs at least 0.2 point. Capital coordinates: Natural Earth.")}</p>
+        <p className="fine">{L("计分：≤10 km → 1000；10–50 km 1000→900；50–100 km →800；100–250 km →600；250–500 km →400；500–1000 km →200；1000–2000 km →100；→5000 km 60；→10000 km 35；更远 20。各段之间线性，越近分越高。首都坐标来自 Natural Earth。", "Scoring: ≤10 km → 1000; 10–50 km 1000→900; 50–100 →800; 100–250 →600; 250–500 →400; 500–1000 →200; 1000–2000 →100; →5000 km 60; →10000 km 35; beyond 20. Linear between anchors — closer always scores more. Capital coordinates: Natural Earth.")}</p>
       </div>
     </div>
   );

@@ -12,7 +12,7 @@ test("precision curve anchors from spec", () => {
   const s = (km: number) => precisionScoreTenths(km * 10) / 10;
   expect(s(0)).toBe(1000); expect(s(50)).toBe(950); expect(s(100)).toBe(900);
   expect(s(250)).toBe(750); expect(s(500)).toBe(500); expect(s(1000)).toBe(250);
-  expect(s(2500)).toBe(0); expect(s(9000)).toBe(0);
+  expect(s(2500)).toBe(100); expect(s(9000)).toBe(40); expect(s(20040)).toBe(20); expect(s(30000)).toBe(20);
   expect(precisionScoreTenths(123, true)).toBe(10000);
 });
 test("955 km and 956 km score differently (0.1 precision)", () => {
@@ -27,7 +27,7 @@ test("every whole km below 2500 is strictly better than the next", () => {
 });
 test("monotone non-increasing at 0.1 km resolution", () => {
   let prev = Infinity;
-  for (let t = 0; t <= 26000; t++) { const s = precisionScoreTenths(t); expect(s).toBeLessThanOrEqual(prev); prev = s; }
+  for (let t = 0; t <= 210000; t += 7) { const s = precisionScoreTenths(t); expect(s).toBeLessThanOrEqual(prev); expect(s).toBeGreaterThan(0); prev = s; }
 });
 test("distance rounding to 0.1 km", () => {
   expect(kmToTenths(955.04)).toBe(9550); expect(kmToTenths(955.05)).toBe(9551);
@@ -132,13 +132,13 @@ import { helpHints } from "../src/core/hints";
 test("capital curve anchors", () => {
   const s = (km: number) => capitalScoreTenths(km * 10) / 10;
   expect(s(0)).toBe(1000); expect(s(10)).toBe(1000); expect(s(50)).toBe(900); expect(s(100)).toBe(800);
-  expect(s(250)).toBe(600); expect(s(500)).toBe(400); expect(s(1000)).toBe(200); expect(s(2000)).toBe(0); expect(s(8000)).toBe(0);
+  expect(s(250)).toBe(600); expect(s(500)).toBe(400); expect(s(1000)).toBe(200); expect(s(2000)).toBe(100); expect(s(8000)).toBe(45); expect(s(20040)).toBe(20); expect(s(40000)).toBe(20);
 });
 test("capital: closer is always strictly better between 10 and 2000 km", () => {
   for (let km = 10; km < 2000; km++) expect(capitalScoreTenths(km * 10)).toBeGreaterThan(capitalScoreTenths((km + 1) * 10));
   expect(capitalScoreTenths(9550)).not.toBe(capitalScoreTenths(9560));
   let prev = Infinity;
-  for (let t = 0; t <= 21000; t++) { const v = capitalScoreTenths(t); expect(v).toBeLessThanOrEqual(prev); prev = v; }
+  for (let t = 0; t <= 210000; t += 7) { const v = capitalScoreTenths(t); expect(v).toBeLessThanOrEqual(prev); expect(v).toBeGreaterThan(0); prev = v; }
 });
 test("capital explain matches score", () => {
   expect(capitalExplain(9555)).toContain(`= ${(capitalScore(955.5).scoreTenths / 10).toFixed(1)}`);
@@ -161,4 +161,14 @@ test("help hints never contain the answer name", () => {
     expect(h.length).toBeGreaterThanOrEqual(3);
     for (const x of h) { expect(x.zh.includes(c.zh)).toBe(false); expect(x.en.toLowerCase().includes(c.en.toLowerCase())).toBe(false); }
   }
+});
+
+test("no distance ever scores zero: precision, capital and classic coordinate answers", () => {
+  for (const km of [2600, 5000, 12000, 19999, 20037, 108000]) {
+    expect(precisionScore(km).scoreTenths).toBeGreaterThanOrEqual(200);
+    expect(capitalScore(km).scoreTenths).toBeGreaterThanOrEqual(200);
+  }
+  // closer is still better in the tail
+  expect(precisionScore(3000).scoreTenths).toBeGreaterThan(precisionScore(8000).scoreTenths);
+  expect(capitalScore(3000).scoreTenths).toBeGreaterThan(capitalScore(8000).scoreTenths);
 });

@@ -466,7 +466,7 @@ function Puzzle({ bank }: { bank: Bank }) {
     if (finished || !p) return;
     if (!upright) { setErr(L(`先把轮廓转正（当前 ${total}°）`, `Rotate it upright first (now ${total}°)`)); sfx.wrong(); return; }
     const hit = hitCountry(bank, ll, [p.id]); const km = hit ? 0 : distKm(ll, p.label);
-    const s = hit ? 1 : km <= 300 ? 0.85 : Math.max(0, 1 - km / 2000) * 0.6;
+    const s = hit ? 1 : km <= 300 ? 0.85 : Math.max(0.05, 0.05 + 0.55 * (1 - km / 3000)); // far drops still score
     setPlaced({ ...placed, [p.id]: s }); setErr(hit || km <= 300 ? L("吸附！", "Snapped!") : L(`偏差 ${km.toFixed(0)} km`, `Off by ${km.toFixed(0)} km`)); (hit || km <= 300) ? sfx.correct() : sfx.wrong(); setCur(cur + 1); setRot(0);
   }
   const onDown = (e: React.PointerEvent) => { if (finished) return; (e.target as Element).setPointerCapture?.(e.pointerId); setDrag({ x: e.clientX, y: e.clientY }); };

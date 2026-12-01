@@ -347,7 +347,8 @@ export function grade(b: Bank, q: Q, r: Resp): Grade {
     case "latlon": case "pin": {
       if (!r.ll || !q.pinLL) return { ok: false, score: 0 };
       const km = distanceKm(r.ll, q.pinLL); const [full, zero] = q.tol || [100, 2000];
-      const score = km <= full ? 1 : km >= zero ? 0 : 1 - (km - full) / (zero - full);
+      // full marks inside `full`; 1 → 0.25 by `zero`; then a long tail down to 0.02 at the antipode — never 0.
+      const score = km <= full ? 1 : km <= zero ? 1 - 0.75 * (km - full) / (zero - full) : Math.max(0.02, 0.02 + 0.23 * (20040 - km) / Math.max(1, 20040 - zero));
       return { ok: score >= 0.5, score: Math.round(score * 1000) / 1000, note: [`误差 ${km.toFixed(1)} km`, `Error ${km.toFixed(1)} km`] };
     }
     case "order": {
