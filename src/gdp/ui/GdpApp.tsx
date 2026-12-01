@@ -21,6 +21,7 @@ import { sfx } from "../../core/sound";
 import { fx } from "../../core/fx";
 import { CountryChar, Monster, FlagFace, type Pose } from "./Char";
 import { RosterPanel, GearPanel, CitiesPanel, RankPanel, MorePanel } from "./Panels";
+import { BagPanel } from "./Bag";
 import { GachaPanel } from "./Gacha";
 import { BossPanel } from "./BossUI";
 import { RacePanel } from "./RaceUI";
@@ -53,7 +54,7 @@ function loadSave(): E.Save | null {
   try { const x = localStorage.getItem(E.SAVE_KEY); return x ? E.validate(JSON.parse(x)) : null; } catch { return null; }
 }
 
-type Tab = "battle" | "world" | "dev" | "team" | "heroes" | "civs" | "gear" | "gacha" | "cities" | "boss" | "race" | "rank" | "more";
+type Tab = "battle" | "world" | "dev" | "team" | "heroes" | "civs" | "gear" | "gacha" | "bag" | "cities" | "boss" | "race" | "rank" | "more";
 
 export default function GdpApp() {
   const { L, lang } = useLang();
@@ -152,7 +153,7 @@ export default function GdpApp() {
   if (!world || !meta) return <div className="gdp"><div className="gdp-loading">{L("正在印钞……", "Printing money…")}</div></div>;
   if (!s) return <StarterPick world={world} onPick={id => { const ns = E.newSave(id, world); setS(ns); localStorage.setItem(E.SAVE_KEY, JSON.stringify(ns)); }} />;
 
-  const tabs: [Tab, string, string][] = [["battle", "⚔️", L("战斗", "Battle")], ["world", "🌏", L("世界", "World")], ["dev", "🧪", L("发展", "Develop")], ["team", "🛡️", L("小队", "Squad")], ["heroes", "🧍", L("角色", "Heroes")], ["civs", "🏺", L("文明", "Civs")], ["gear", "🏛️", L("装备", "Gear")], ["gacha", "🎰", L("召唤", "Summon")], ["cities", "🏙️", L("城市", "Cities")], ["boss", "👹", L("Boss", "Bosses")], ["race", "⌨️", "GDP RACE"], ["rank", "🏆", L("排行", "Ranking")], ["more", "☰", L("更多", "More")]];
+  const tabs: [Tab, string, string][] = [["battle", "⚔️", L("战斗", "Battle")], ["world", "🌏", L("世界", "World")], ["dev", "🧪", L("发展", "Develop")], ["team", "🛡️", L("小队", "Squad")], ["heroes", "🧍", L("角色", "Heroes")], ["civs", "🏺", L("文明", "Civs")], ["gear", "🏛️", L("装备", "Gear")], ["gacha", "🎰", L("召唤", "Summon")], ["bag", "🎒", L("背包", "Bag")], ["cities", "🏙️", L("城市", "Cities")], ["boss", "👹", L("Boss", "Bosses")], ["race", "⌨️", "GDP RACE"], ["rank", "🏆", L("排行", "Ranking")], ["more", "☰", L("更多", "More")]];
   const rank = E.leaderboard(s, world).findIndex(r => r.player) + 1;
   const bossReady = Object.values(s.bosses).reduce((a, b) => a + b.charges, 0);
   return (
@@ -183,13 +184,14 @@ export default function GdpApp() {
           {tab === "civs" && <CivPanel />}
           {tab === "gear" && <GearPanel />}
           {tab === "gacha" && <GachaPanel />}
+          {tab === "bag" && <BagPanel />}
           {tab === "cities" && <CitiesPanel />}
           {tab === "boss" && <BossPanel />}
           {tab === "race" && <RacePanel />}
           {tab === "rank" && <RankPanel />}
           {tab === "more" && <MorePanel onReset={() => { localStorage.removeItem(E.SAVE_KEY); setS(null); }} />}
         </main>
-        <nav className="gdp-tabs">{tabs.map(([k, ic, l]) => <button key={k} className={tab === k ? "on" : ""} onClick={() => { sfx.click(); setTab(k); }}><i>{ic}</i><span>{l}</span>{k === "boss" && bossReady > 0 && <em>{bossReady}</em>}</button>)}</nav>
+        <nav className="gdp-tabs">{tabs.map(([k, ic, l]) => <button key={k} className={tab === k ? "on" : ""} onClick={() => { sfx.click(); setTab(k); }}><i>{ic}</i><span>{l}</span>{k === "boss" && bossReady > 0 && <em>{bossReady}</em>}{k === "bag" && (s.items?.talisman || 0) > 0 && <em>{s.items.talisman}</em>}</button>)}</nav>
         {offline && <div className="gdp-modal" role="dialog"><div className="card"><h2>{L("离线收益", "While you were away")}</h2>
           <p>{L(`你离开了 ${(offline.secs / 3600).toFixed(1)} 小时，计入 ${offline.hours.toFixed(1)} 小时（上限 ${CFG.economy.offlineCapHours} 小时，效率 ${CFG.economy.offlineEfficiency * 100}%）。`, `Away ${(offline.secs / 3600).toFixed(1)} h; counted ${offline.hours.toFixed(1)} h (cap ${CFG.economy.offlineCapHours} h at ${CFG.economy.offlineEfficiency * 100}%).`)}</p>
           <p className="big">💰 +{fmtNum(offline.treasury)} · 📈 +{fmtMoney(offline.gdp, lang)}</p>

@@ -438,7 +438,7 @@ export function SquadBossFight({ id, onExit }: { id: string; onExit: () => void 
       <p className="dim small center">{L("你操控一名角色（1–5 切换，或点击角色），其他队友自动战斗；终极技能只在你操控时释放——切换到能量满的队友来放大招。", "You control one character (1–5 or click to switch); teammates fight on their own. Ultimates fire only when you control them — switch to a charged teammate to unleash theirs.")}</p>
       {result && reward && <div className="gdp-modal"><div className="card">
         <h2>{result === "win" ? L("挑战成功！", "Victory!") : L("挑战失败", "Defeated")}</h2>
-        <p>💰 +{fmtNum(reward.treasury)} {reward.gold ? `· 🥇 +${reward.gold}` : ""}{result === "win" && reward.gems ? ` · 💎 +${reward.gems}` : ""}</p>
+        <p>💰 +{fmtNum(reward.treasury)} {reward.gold ? `· 🥇 +${reward.gold}` : ""}{result === "win" && reward.gems ? ` · 💎 +${reward.gems}` : ""}{reward.talisman ? L(" · 📜 鬼画符 ×1！", " · 📜 Ghost Talisman ×1!") : ""}</p>
         {reward.gear && <p>🎁 {E.GEAR[reward.gear.id].rarity} {T(E.GEAR[reward.gear.id].name, lang)}</p>}
         {reward.shards && <p>🧩 {hname(reward.shards.id, lang)} {L("碎片", "shards")} +{reward.shards.n}{Q.isCity(reward.shards.id) && !s.heroes[reward.shards.id] ? ` (${s.cityShards[reward.shards.id] || 0}/${E.CITY_SHARDS_TO_RECRUIT})` : ""}</p>}
         {reward.title && <p>🏅 {L("新称号", "New title")}: {reward.title}</p>}

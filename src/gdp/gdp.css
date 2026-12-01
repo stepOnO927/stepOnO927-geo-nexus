@@ -608,3 +608,40 @@
 .summon.s-LR .sum-rays { background: repeating-conic-gradient(rgba(255,60,60,.14) 0 8deg, transparent 8deg 20deg); }
 .summon .sum-dust i { position: absolute; left: var(--x); bottom: -10px; width: 4px; height: 4px; border-radius: 50%; background: #fff; box-shadow: 0 0 8px #ffd23f; animation: dustUp 3s var(--d) linear infinite; }
 @keyframes dustUp { to { transform: translateY(-110vh); opacity: 0; } }
+
+/* ---- backpack + 鬼画符 ---- */
+.bag-grid { display: flex; flex-direction: column; gap: 10px; }
+.bag-item { display: flex; gap: 12px; align-items: center; padding: 10px; border: 3px solid var(--ink); border-radius: 14px; background: #fff; }
+.bag-item.r-LR { background: linear-gradient(100deg, #fff5e0, #ffe0e0); box-shadow: 0 0 0 2px #ff3b3b inset, 0 0 18px rgba(255, 80, 60, .3); }
+.bag-icon { position: relative; flex: none; width: 64px; height: 64px; display: flex; align-items: center; justify-content: center; font-size: 40px; border-radius: 12px; background: #f6d66c; border: 3px solid #a3121f; animation: talismanFloat 2.4s ease-in-out infinite; }
+.bag-icon em { position: absolute; right: -6px; bottom: -6px; font-style: normal; font-weight: 900; font-size: 13px; background: var(--ink); color: #fff; border-radius: 8px; padding: 0 6px; }
+@keyframes talismanFloat { 50% { transform: translateY(-4px) rotate(-3deg); } }
+.bag-txt { flex: 1; } .bag-txt p { margin: 4px 0; font-size: 13px; }
+.fu-wrap { position: fixed; inset: 0; z-index: 2600; display: flex; align-items: center; justify-content: center; overflow: auto; padding: 10px;
+  background: radial-gradient(ellipse at 50% 40%, #3a0c14 0%, #12040a 70%); animation: fadein2 .3s; }
+.fu-paper { position: relative; width: min(560px, 96vw); padding: 14px 16px 12px; border-radius: 6px; color: #7a0a12;
+  background: linear-gradient(#f7dd7a, #efc957); box-shadow: 0 0 0 6px #b3121f, 0 0 0 9px #f7dd7a, 0 0 60px rgba(255, 70, 40, .45); animation: fuIn .5s cubic-bezier(.2, 1.4, .4, 1); }
+@keyframes fuIn { from { transform: translateY(40px) rotate(-4deg) scale(.8); opacity: 0; } }
+.fu-head { display: flex; justify-content: space-between; align-items: center; font-weight: 900; letter-spacing: .3em; }
+.fu-head span { font-size: 26px; font-family: serif; text-shadow: 0 0 6px #ff6a5c; }
+.fu-board { position: relative; width: 100%; aspect-ratio: 1; margin: 8px 0; border: 2px dashed rgba(160, 10, 20, .5); border-radius: 4px;
+  background: repeating-linear-gradient(0deg, transparent 0 39px, rgba(160, 10, 20, .06) 39px 40px), repeating-linear-gradient(90deg, transparent 0 39px, rgba(160, 10, 20, .06) 39px 40px); overflow: hidden; }
+.fu-board canvas, .fu-board svg { position: absolute; inset: 0; width: 100%; height: 100%; }
+.fu-ink { cursor: crosshair; } .fu-fx, .fu-overlay { pointer-events: none; }
+.fu-tip { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; font-size: 20px; opacity: .35; pointer-events: none; font-weight: 800; }
+.fu-scan { fill: rgba(80, 220, 255, .18); stroke: #2ad4ff; stroke-width: 2.5; filter: drop-shadow(0 0 6px #2ad4ff); }
+.fu-lock { fill: rgba(255, 210, 63, .28); stroke: #ffb400; stroke-width: 3; filter: drop-shadow(0 0 10px #ffb400); animation: fuLock .6s cubic-bezier(.2, 1.6, .4, 1); transform-origin: center; transform-box: fill-box; }
+.fu-lock.r-LR { stroke: #ff3b3b; fill: rgba(255, 60, 60, .25); filter: drop-shadow(0 0 12px #ff3b3b); } .fu-lock.r-EX { animation: fuLock .6s, hue 1.5s linear infinite; }
+.fu-lock.r-N, .fu-lock.r-R { stroke: #6a6a8a; fill: rgba(120, 120, 160, .2); filter: none; }
+@keyframes fuLock { from { transform: scale(1.4); opacity: 0; } }
+.fu-scan-label { position: absolute; left: 50%; bottom: 10px; transform: translateX(-50%); padding: 3px 12px; border-radius: 10px; background: rgba(10, 30, 50, .85); color: #8ff0ff; font: 700 14px var(--mono, monospace); }
+.fu-verdict { position: absolute; left: 8px; right: 8px; bottom: 8px; padding: 8px 10px; border-radius: 10px; background: rgba(30, 8, 12, .88); color: #fff; text-align: center; animation: popin .4s; }
+.fu-verdict b { font-size: 20px; } .fu-pct { font: 900 22px var(--mono, monospace); color: #ffd23f; margin-left: 6px; }
+.fu-skip { list-style: none; margin: 6px 0 0; padding: 0; font-size: 12px; color: #ff9a9a; text-decoration: line-through; text-decoration-color: rgba(255, 120, 120, .6); }
+.fu-burn { position: absolute; inset: 0; pointer-events: none; background: radial-gradient(circle at 50% 110%, rgba(255, 140, 30, .9), rgba(255, 60, 20, .5) 30%, transparent 60%); animation: fuBurn 1.5s ease-in forwards; }
+@keyframes fuBurn { from { clip-path: inset(100% 0 0 0); } to { clip-path: inset(0 0 0 0); background-color: rgba(20, 0, 0, .95); } }
+.fu-wrap.ph-burn .fu-paper { animation: fuShake .15s 8; } @keyframes fuShake { 50% { transform: translate(2px, -2px) rotate(.5deg); } }
+.fu-hint { margin: 2px 0 6px; font-size: 13px; text-align: center; } .fu-msg { color: #c00; font-weight: 800; text-align: center; animation: sceneShake .3s; }
+.fu-paper .dim { color: #8a4a20; text-align: center; }
+.fu-result { display: flex; flex-direction: column; align-items: center; gap: 6px; padding: 24px 30px; border-radius: 18px; background: #fff; border: 4px solid var(--ink); animation: popin .5s cubic-bezier(.2, 1.6, .4, 1); }
+.fu-result h2 { margin: 4px 0; }

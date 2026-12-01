@@ -143,7 +143,7 @@ function PullSequence({ rs, pool, onDone }: { rs: E.PullResult[]; pool: E.Pool; 
 }
 
 /** High-rarity summon cinematics. Always skippable. */
-function SummonShow({ rarity, hero, onDone }: { rarity: Rarity; hero?: string; onDone: () => void }) {
+export function SummonShow({ rarity, hero, onDone }: { rarity: Rarity; hero?: string; onDone: () => void }) {
   const { world } = useGame();
   const { L, lang } = useLang();
   const [phase, setPhase] = useState(0);

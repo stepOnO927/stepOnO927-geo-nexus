@@ -1,5 +1,5 @@
 // UPDATE II acceptance tests (squad engine, projectiles, summons, bonds, phases, data, migration).
-import { test, expect } from "bun:test";
+import { test, expect, setSystemTime } from "bun:test";
 import * as E from "../src/gdp/engine";
 import * as Q from "../src/gdp/squad";
 import { War, W, CAPS, type Spec } from "../src/gdp/war";
@@ -209,11 +209,14 @@ test("§14 performance: bullet storms are batched and a 5-v-6 tick stays cheap",
 });
 
 test("§15 balance: skill matters in squad boss fights (skilled ≥60%, AFK ≤25%), and idle progression stays on target", () => {
+  // world events rotate every 30 min and buff the player; pin the clock to a neutral event so the test is deterministic
+  setSystemTime(new Date(1000));
   const s = E.newSave("NRU", world, 7, 0); Q.simulateWar(s, 4 * 3600, { invest: true });
   for (const id of ["TUV", "DMA", "CHL", "ITA"]) { s.heroes[id] = { id, level: s.heroes.NRU.level, stars: 0, shards: 0 }; s.equip[id] = { plaza: [] }; }
   s.team = Q.recommend(s);
   let sk = 0, afk = 0, n = 0;
   for (const b of BOSSES.filter(b => b.kind === "city")) for (let i = 0; i < 6; i++) { n++; if (Q.runBossWar(structuredClone(s), b.id, mulberry32(i * 77 + 1), "skilled").won) sk++; if (Q.runBossWar(structuredClone(s), b.id, mulberry32(i * 77 + 1), "afk").won) afk++; }
+  setSystemTime();
   expect(sk / n).toBeGreaterThanOrEqual(0.6); expect(afk / n).toBeLessThanOrEqual(0.25);
   const p = E.newSave("NRU", world, 7, 0); Q.simulateWar(p, 8 * 3600, { invest: true });
   const rank = E.leaderboard(p, world).findIndex(r => r.player) + 1;

@@ -132,7 +132,7 @@ function FightView({ id, onExit }: { id: string; onExit: () => void }) {
       <p className="dim small center">{L("提示：巨击要闪避；连打要按住格挡（预警结束瞬间开始格挡＝完美格挡并反击）；读条要用眩晕打断，打断后 Boss 承受额外 30% 伤害。", "Tip: dodge slams; hold block for barrages (start blocking right at impact = perfect block + counter); stun to interrupt channels, which leaves the boss taking +30% damage.")}</p>
       {result && reward && <div className="gdp-modal"><div className="card">
         <h2>{result === "win" ? L("挑战成功！", "Victory!") : L("挑战失败", "Defeated")}</h2>
-        <p>💰 +{fmtNum(reward.treasury)} {reward.gold ? `· 🥇 +${reward.gold}` : ""}{result === "win" && reward.gems ? ` · 💎 +${reward.gems}` : ""}</p>
+        <p>💰 +{fmtNum(reward.treasury)} {reward.gold ? `· 🥇 +${reward.gold}` : ""}{result === "win" && reward.gems ? ` · 💎 +${reward.gems}` : ""}{reward.talisman ? L(" · 📜 鬼画符 ×1！", " · 📜 Ghost Talisman ×1!") : ""}</p>
         {reward.gear && <p>🎁 {E.GEAR[reward.gear.id].rarity} {E.GEAR[reward.gear.id].name[lang === "zh" ? 0 : 1]}</p>}
         {reward.shards && <p>🧩 {hname(reward.shards.id, lang)} {L("碎片", "shards")} +{reward.shards.n}</p>}
         {reward.title && <p>🏅 {L("新称号", "New title")}: {reward.title}</p>}

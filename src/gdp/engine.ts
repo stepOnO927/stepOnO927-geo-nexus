@@ -6,6 +6,7 @@ import { CFG, RARITIES, stageScale, type Rarity } from "./config";
 import { HEROES, LANDMARKS, WEAPONS, MONSTERS, BOSSES, GACHA_WEAPON_IDS, CAT_SLOT, SUB_POOL, SUB_RANGE, type HeroDef, type GearDef, type Econ, type Slot, type BossDef } from "./content";
 import { Battle, fighter, finalize, type Fighter, type ModMap, type Final } from "./combat";
 import { mulberry32, type Rng } from "../core/rng";
+import { parseBody, makeCandidate, drawingShape, judge, type Pt, type Shape, type Verdict } from "./talisman";
 
 // ---------------- save model ----------------
 export type District = "res" | "com" | "ind" | "fin" | "tour" | "trans" | "sci" | "pub";
@@ -21,6 +22,8 @@ export interface Save {
   country: string; leader: string;
   res: { gdp: number; treasury: number; gold: number; kp: number; mats: number; gems: number };
   gemDay?: string; gemsEarned?: number;
+  /** backpack: consumable items by id (e.g. talisman = 鬼画符) */
+  items: Record<string, number>;
   heroes: Record<string, HeroInst>; gear: GearInst[]; equip: Record<string, Loadout>; uidSeq: number;
   stage: number; wave: number; maxStage: number; autoPush: boolean; retreatUntil: number;
   cities: CityState[]; routes: [number, number][];
@@ -66,7 +69,7 @@ export function newSave(starter: string, world: WorldData, seed = Date.now() % 2
   const cities = world.countries[starter].cities.slice(0, 4).map(c => ({ en: c.en, zh: c.zh, ll: c.ll, kind: c.kind, d: Object.fromEntries(DISTRICTS.map(k => [k, 0])) as Record<District, number> }));
   const s: Save = {
     v: 2, seed, rng: seed, created: now, lastSeen: now, playSeconds: 0, country: starter, leader: starter,
-    res: { gdp: Math.max(40, world.countries[starter].gdp), treasury: 200, gold: 10, kp: 0, mats: 0, gems: CFG.gems.start },
+    res: { gdp: Math.max(40, world.countries[starter].gdp), treasury: 200, gold: 10, kp: 0, mats: 0, gems: CFG.gems.start }, items: { talisman: 1 },
     heroes: { [starter]: { id: starter, level: 1, stars: 0, shards: 0 } }, gear: [], equip: { [starter]: { plaza: [] } }, uidSeq: 1,
     stage: 1, wave: 1, maxStage: 1, autoPush: true, retreatUntil: 0, cities, routes: [],
     bosses: Object.fromEntries(BOSSES.map(b => [b.id, { charges: 1, next: now + CFG.boss.refresh[b.kind] * 1000, level: 0, wins: 0 }])),
@@ -106,6 +109,7 @@ export function migrate(x: any): Save {
   x.pity.city ||= { sinceTop: 0, total: 0, sinceSSR: 0 }; x.pity.civ ||= { sinceTop: 0, total: 0, sinceSSR: 0 };
   for (const k of Object.keys(x.pity)) x.pity[k].sinceSSR ??= 0;
   if (typeof x.res.gems !== "number") x.res.gems = CFG.gems.start; // gem currency introduced: one-time starting grant
+  if (!x.items || typeof x.items !== "object") x.items = { talisman: 1 }; // backpack introduced: everyone gets one 鬼画符
   x.tech ||= []; x.expeditions ||= []; x.placesDone ||= {}; x.artifacts ||= []; x.news ||= []; x.hidden ||= []; x.tutorial ??= 99; x.era ||= 0; x.locked ||= [];
   for (const id of x.hidden) if (HERO[id] && !x.heroes[id]) { x.heroes[id] = { id, level: 1, stars: 0, shards: 0 }; x.equip[id] ||= { plaza: [] }; }
   x.scenes ||= {}; x.eggs ||= []; x.chapterSeen ||= Math.max(1, Math.ceil((x.maxStage || 1) / 12));
@@ -361,7 +365,7 @@ export function simulate(s: Save, seconds: number, opts: { invest?: boolean } = 
 export function advanceWave(s: Save, won: boolean, now = 0) {
   if (won) {
     if (s.wave >= CFG.stage.wavesPerStage) {
-      if (s.stage + 1 > s.maxStage) grantGems(s, CFG.gems.stageFirstClear + (s.stage % CFG.gems.milestoneEvery === 0 ? CFG.gems.milestone : 0));
+      if (s.stage + 1 > s.maxStage) { grantGems(s, CFG.gems.stageFirstClear + (s.stage % CFG.gems.milestoneEvery === 0 ? CFG.gems.milestone : 0)); if (s.stage % TALISMAN.everyStages === 0) addItem(s, "talisman"); }
       s.maxStage = Math.max(s.maxStage, s.stage + 1);
       if (s.autoPush && now >= s.retreatUntil) s.stage++;
       s.wave = 1;
@@ -370,6 +374,31 @@ export function advanceWave(s: Save, won: boolean, now = 0) {
     s.stage = Math.max(1, s.stage - 1); s.wave = 1; s.retreatUntil = now + CFG.stage.retreatSeconds * 1000;
   }
 }
+// ---------------- backpack / 鬼画符 ----------------
+export const TALISMAN = { bossChance: 0.01, everyStages: 100 }; // very rare: 1% per boss win, one per 100 stages cleared
+export function addItem(s: Save, id: string, n = 1) { s.items ||= {}; s.items[id] = (s.items[id] || 0) + n; }
+let CANDS: Shape[] | null = null;
+export function talismanCandidates(world: WorldData): Shape[] {
+  if (CANDS) return CANDS;
+  const out: Shape[] = [];
+  for (const h of HEROES) if (world.bodies[h.id]) out.push(makeCandidate(h.id, h.rarity, parseBody(world.bodies[h.id])));
+  for (const c of CITY_CHARS) { const b = (world as any).cityChars?.[c.id]?.body; if (b) out.push(makeCandidate(c.id, c.rarity, parseBody(b))); }
+  return (CANDS = out);
+}
+export interface TalismanResult extends Verdict { dupe?: boolean; shards?: number }
+/** Use one 鬼画符: judge the drawing, grant the matching country/city (duplicate → shards). */
+export function useTalisman(s: Save, world: WorldData, strokes: Pt[][], now = Date.now()): TalismanResult | "empty" | "tooSmall" {
+  if (!(s.items?.talisman > 0)) return "empty";
+  const d = drawingShape(strokes); if (!d) return "tooSmall";
+  const v: TalismanResult = judge(d, talismanCandidates(world));
+  s.items.talisman--;
+  if (s.heroes[v.id]) { const sh = CFG.rarity.shardsOnDupe[v.rarity] * 2; s.heroes[v.id].shards += sh; v.dupe = true; v.shards = sh; }
+  else { s.heroes[v.id] = { id: v.id, level: 1, stars: 0, shards: 0 }; s.equip[v.id] ||= { plaza: [] }; }
+  s.history.unshift({ pool: v.id.startsWith("C_") ? "city" : "hero", id: v.id, rarity: v.rarity, at: now }); s.history = s.history.slice(0, 200);
+  if (["UR", "LR", "EX"].includes(v.rarity)) pushNews(s, "pull", v.id, v.rarity);
+  return v;
+}
+
 export function grantGems(s: Save, n: number) { s.res.gems += n; s.gemsEarned = (s.gemsEarned || 0) + n; }
 const dayKey = (now: number) => { const d = new Date(now); return `${d.getFullYear()}-${d.getMonth() + 1}-${d.getDate()}`; };
 /** Daily 💎 gift: once per calendar day. Returns the amount granted (0 if already claimed). */
@@ -585,7 +614,7 @@ export function bossFighter(s: Save, id: string): Fighter {
   const mods: ModMap = { acc: 1.05, crit: b.trait === "crit" ? 0.2 : 0.05, critDmg: b.trait === "crit" ? 2.2 : 1.5, dodge: b.trait === "dodge" ? 0.2 : 0, counter: b.trait === "counter" ? 0.2 : 0, dr: b.trait === "armor" ? 0.2 : 0, stunRes: b.trait === "control" ? 0.3 : 0.15 };
   return fighter({ id: `boss-${id}`, name: b.name, side: "E", base: { atk, hp, def, spd: b.trait === "fast" ? 1.2 : 0.8 }, mods, trait: b.trait === "regen" ? "regen" : undefined });
 }
-export interface BossReward { treasury: number; gold: number; gems?: number; gear?: GearInst; shards?: { id: string; n: number }; title?: string }
+export interface BossReward { treasury: number; gold: number; gems?: number; talisman?: boolean; gear?: GearInst; shards?: { id: string; n: number }; title?: string }
 export function bossReward(s: Save, id: string, won: boolean, dmgFrac: number, rng: Rng): BossReward {
   const b = BOSS[id], sc = stageScale(s.maxStage);
   if (!won) return { treasury: Math.round(CFG.stage.treasuryPerKill * sc * 20 * CFG.boss.consolationPerDamagePct * dmgFrac), gold: 0 };
@@ -612,6 +641,8 @@ export function awakenCiv(s: Save, id: string): boolean { const c = s.civs[id]; 
 export function applyBossReward(s: Save, id: string, won: boolean, r: BossReward) {
   if (won) pushNews(s, "boss", s.team?.slots.find(Boolean) || s.leader, id);
   s.res.treasury += r.treasury; s.res.gold += r.gold;
+  // talisman roll uses its own stream so it never shifts the save's main RNG
+  if (won && mulberry32((s.seed ^ (s.bosses[id].level * 7919) ^ [...id].reduce((h, ch) => (h * 31 + ch.charCodeAt(0)) | 0, 0) ^ (s.stats.pulls * 104729)) >>> 0)() < TALISMAN.bossChance) { addItem(s, "talisman"); r.talisman = true; }
   if (won) grantGems(s, r.gems ?? (BOSS[id]?.kind === "regional" ? CFG.gems.regionalBossWin : CFG.gems.bossWin));
   if (won) { s.bosses[id].level++; s.bosses[id].wins++; s.stats.bossWins++; }
 }

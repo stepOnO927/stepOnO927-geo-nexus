@@ -56,6 +56,33 @@ ok('Pull history and pity persist; treasury/gold untouched by pulls', s.history.
 const ex0 = await save(); await p.click('text=+10 💎'); s = await save();
 ok('Gold → gem exchange (3:1)', s.res.gems - ex0.res.gems === 10 && ex0.res.gold - s.res.gold >= 28, `gold ${Math.round(ex0.res.gold)}→${Math.round(s.res.gold)}`);
 
+// backpack: 鬼画符 — every new player owns one; draw Egypt's border and judge
+{
+  const W0 = JSON.parse(fs.readFileSync(new URL('../public/data/gdp/world.json', import.meta.url)));
+  await tab('背包');
+  const before = await save();
+  ok('New player has one Ghost Talisman in the backpack', before.items.talisman >= 1 && (await p.locator('.bag-item[data-item=talisman]').count()) === 1, `talisman=${before.items.talisman}`);
+  await p.click('.bag-item[data-item=talisman] .gbtn'); await p.waitForSelector('.fu-paper'); await p.waitForTimeout(800); // let the paper finish its entrance animation
+  const polys = W0.bodies.EGY.split('Z').filter(x => x.includes('M')).map(seg => [...seg.matchAll(/[ML]([-\d.]+),([-\d.]+)/g)].map(m => [+m[1], +m[2]]));
+  const area = q => Math.abs(q.reduce((a, [x, y], i) => { const [u, v] = q[(i + 1) % q.length]; return a + x * v - u * y; }, 0) / 2);
+  const main = polys.sort((a, b) => area(b) - area(a))[0];
+  const box = await p.locator('.fu-ink').boundingBox();
+  const arc = (q, n) => { const L = [0]; for (let i = 1; i <= q.length; i++) { const [a1, b1] = q[i - 1], [a2, b2] = q[i % q.length]; L.push(L[i - 1] + Math.hypot(a2 - a1, b2 - b1)); } const out = []; let j = 0; for (let k = 0; k < n; k++) { const t = k / n * L[q.length]; while (L[j + 1] < t) j++; const f = (t - L[j]) / ((L[j + 1] - L[j]) || 1), [a1, b1] = q[j], [a2, b2] = q[(j + 1) % q.length]; out.push([a1 + (a2 - a1) * f, b1 + (b2 - b1) * f]); } return out; };
+  const pts = arc(main, 60).map(([x, y]) => [box.x + box.width * (0.15 + 0.7 * x / 100), box.y + box.height * (0.15 + 0.7 * y / 100)]);
+  await p.mouse.move(pts[0][0], pts[0][1]); await p.mouse.down();
+  for (const [x, y] of pts.slice(1)) await p.mouse.move(x, y, { steps: 3 });
+  await p.mouse.move(pts[0][0], pts[0][1], { steps: 3 }); await p.mouse.up();
+  await p.waitForTimeout(300); await p.screenshot({ path: `${SHOTS}/g6-talisman-draw.png` });
+  await p.click('[data-act=judge]');
+  await p.waitForSelector('.fu-scan', { timeout: 3000 }); await p.screenshot({ path: `${SHOTS}/g6-talisman-scan.png` });
+  await p.waitForSelector('.fu-verdict', { timeout: 6000 }); await p.waitForTimeout(900); await p.screenshot({ path: `${SHOTS}/g6-talisman-verdict.png` });
+  for (let k = 0; k < 20 && !(await p.locator('.fu-result').count()); k++) { if (await p.locator('.summon .skip').count()) await p.click('.summon .skip'); await p.waitForTimeout(300); }
+  await p.screenshot({ path: `${SHOTS}/g6-talisman-result.png` });
+  const after = await save(); const got = after.history[0];
+  ok('Talisman judges the drawing (Egypt) and grants it; item consumed', got.id === 'EGY' && !!after.heroes.EGY && after.items.talisman === before.items.talisman - 1, `${got.id} ${got.rarity}`);
+  await p.click('.fu-result .gbtn');
+}
+
 // heroes: level up
 await tab('角色');
 const lvBefore = (await save()).heroes.TUV.level;

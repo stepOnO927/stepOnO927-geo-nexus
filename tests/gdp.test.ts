@@ -226,3 +226,49 @@ test("knowledge link is one-way and grants the One Sweep weapon once", () => {
   E.syncKnowledge(s, 530, { ONE_SWEEP: 1 }, rng);
   expect(s.gear.filter(g => g.id === "oneSweep").length).toBe(1);
 });
+
+// ── 鬼画符 / Ghost Talisman ──
+import { parseBody, drawingShape, judge, similarity, STRICT, type Pt } from "../src/gdp/talisman";
+const tBody = (id: string) => (id.startsWith("C_") ? (world as any).cityChars[id].body : world.bodies[id]);
+const tArea = (p: Pt[]) => Math.abs(p.reduce((s, [x, y], i) => { const [a, b] = p[(i + 1) % p.length]; return s + x * b - a * y; }, 0) / 2);
+function tSketch(id: string, rng: () => number, sx = 3, sy = 3, jit = 0.025, n = 40): Pt[][] {
+  const main = parseBody(tBody(id)).sort((a, b) => tArea(b) - tArea(a))[0];
+  return [Array.from({ length: n }, (_, i) => { const [x, y] = main[Math.floor((i * main.length) / n)]; return [x * sx + (rng() - .5) * jit * 100 * sx, y * sy + (rng() - .5) * jit * 100 * sy] as Pt; })];
+}
+test("talisman: every player starts with one; old saves get one", () => {
+  const s = E.newSave("KIR", world, 3, 0); expect(s.items.talisman).toBe(1);
+  const old = JSON.parse(JSON.stringify(s)); delete old.items; expect(E.migrate(old).items.talisman).toBe(1);
+});
+test("talisman: a careful sketch of the main landmass finds the right outline (≥ 90% top-1)", () => {
+  const cands = E.talismanCandidates(world as any); const rng = mulberry32(4);
+  expect(cands.length).toBe(HEROES.length + Object.values((world as any).cityChars).filter((c: any) => c.body).length);
+  let ok = 0; for (const c of cands) { const v = judge(drawingShape(tSketch(c.id, rng))!, cands); if (v.ranking[0].id === c.id) ok++; }
+  expect(ok / cands.length).toBeGreaterThanOrEqual(0.9);
+});
+test("talisman: size does not matter, proportions only a little", () => {
+  const cands = E.talismanCandidates(world as any); const rng = mulberry32(8);
+  for (const id of ["ITA", "CHL", "EGY", "C_SHA"]) {
+    const a = similarity(drawingShape(tSketch(id, rng, 1, 1, 0))!, cands.find(c => c.id === id)!).score;
+    const b = similarity(drawingShape(tSketch(id, rng, 9, 9, 0))!, cands.find(c => c.id === id)!).score;
+    const c2 = similarity(drawingShape(tSketch(id, rng, 3, 3 * 1.3, 0))!, cands.find(c => c.id === id)!).score;
+    expect(Math.abs(a - b)).toBeLessThan(0.03); expect(a - c2).toBeLessThan(0.05);
+  }
+});
+test("talisman: UR/LR/EX are strict — a circle never yields one, and failed strict matches fall through", () => {
+  const cands = E.talismanCandidates(world as any);
+  const circle: Pt[][] = [Array.from({ length: 36 }, (_, i) => [Math.cos(i / 36 * 6.283) * 50, Math.sin(i / 36 * 6.283) * 50] as Pt)];
+  const v = judge(drawingShape(circle)!, cands);
+  expect(["UR", "LR", "EX"].includes(v.rarity)).toBe(false);
+  for (const k of v.skipped) expect(k.score).toBeLessThan(k.need);
+  expect(STRICT.UR! < STRICT.LR! && STRICT.LR! < STRICT.EX!).toBe(true);
+  expect(drawingShape([[[0, 0], [1, 1]]])).toBeNull(); // scribble too small
+});
+test("talisman: using it consumes one, grants the match, duplicate gives double shards", () => {
+  const s = E.newSave("KIR", world, 3, 0); const rng = mulberry32(2);
+  const r = E.useTalisman(s, world as any, tSketch("ITA", rng)) as E.TalismanResult;
+  expect(r.id).toBe("ITA"); expect(s.items.talisman).toBe(0); expect(s.heroes.ITA).toBeTruthy();
+  expect(E.useTalisman(s, world as any, tSketch("ITA", rng))).toBe("empty");
+  s.items.talisman = 1; const r2 = E.useTalisman(s, world as any, tSketch("ITA", rng)) as E.TalismanResult;
+  expect(r2.dupe).toBe(true); expect(r2.shards).toBe(CFG.rarity.shardsOnDupe.SSR * 2);
+  s.items.talisman = 1; expect(E.useTalisman(s, world as any, [[[0, 0], [1, 0], [0, 1]]])).toBe("tooSmall"); expect(s.items.talisman).toBe(1);
+});
