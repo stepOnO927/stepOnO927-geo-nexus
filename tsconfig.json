@@ -1,0 +1,17 @@
+{
+  "compilerOptions": {
+    "target": "ES2020",
+    "module": "ESNext",
+    "moduleResolution": "bundler",
+    "jsx": "react-jsx",
+    "strict": true,
+    "allowJs": true,
+    "skipLibCheck": true,
+    "baseUrl": ".",
+    "paths": {
+      "d3-geo": ["vendor/d3-geo/index.js"],
+      "d3-array": ["vendor/d3-array/index.js"]
+    }
+  },
+  "include": ["src", "tests"]
+}
