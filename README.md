@@ -23,6 +23,21 @@ Light up the map, identify flags, pin countries on a borderless map (scored to 0
 | VS | 同屏双人 Local duel | 闪电对决 / 综合竞技、领土争夺、定位对决、生存挑战 |
 | — | 系统 | 结算评级 S+…F、连击 COMBO→BEYOND HUMAN、10 个成就、本地档案与掌握地图、智能复习、每日挑战（全球同种子）、中英文切换、音量/静音/礼花/减少动效 |
 
+### GDP WARS — 国家拟人养成 RPG（`#/gdp`，第一阶段）
+
+独立模块，卡通画风，不影响主游戏任何计分。
+
+- **角色**：21 个国家角色（N 到 EX 共七档），身体就是该国真实国土轮廓（Natural Earth 1:10m），用本国国旗填充，有眼睛、嘴巴、四肢、表情，以及待机、行走、攻击、闪避、受击、死亡、胜利、跳舞、技能动画；每人都有普攻、被动、主动、终极技能和独立成长曲线。4 个初始小国（瑙鲁、图瓦卢、多米尼克、基里巴斯）各有成长路线。
+- **经济**：GDP、国库资金、黄金、地理知识点四种资源，GDP 与国库分离；自动战斗、精英波次、重复刷关、离线收益（上限 8 小时、50% 效率）。194 个 AI 国家以真实 GDP 为起点、按五种策略增长，超越时有动画和对手的搞笑台词。
+- **装备**：50 件世界地标 + 20 件搞笑武器，随机副属性（按装备类别的词条池），强化、分解、三合一合成；商业广场可叠加，同名效果按 0.6^(n−1) 衰减。
+- **战斗公式**：17 项属性；闪避、吸血、眩晕、冷却缩减、反击、连击、减伤都有软上限；反击不会触发反击；连击最多 3 次额外攻击；眩晕有递减和免疫；吸血每秒有上限。
+- **抽奖**：国家、地标、武器三个奖池；单抽 / 十连；概率公示、抽奖记录、十连保底 SR、80 抽硬保底 UR+；重复角色转为觉醒碎片；SSR / UR / LR / EX 各有可跳过的演出。不含任何真实货币。
+- **城市**：真实城市（微型国家用真实行政区），八个发展方向，村庄到未来超级都市五档外观；有专业化、贸易路线协同，以及单城继续升级越来越贵的机制。
+- **Boss**：10 个城市 / 省份 Boss（上海、东京、纽约、香港、迪拜、西伯利亚、得克萨斯、海南、马里兰、巴伐利亚），身体用真实行政区轮廓，手动操作：攻击、技能、闪避、格挡（含完美格挡反击）、终极、药水；技能有预警，读条可被眩晕打断。
+- **GDP RACE**：地理打字竞赛，中英文分别计分，6 种 AI 精英的整场表现开赛前就由种子算好；另有同屏双人模式。
+- **联动**：主游戏答对的题会转为知识点（单向流入），一刀切成就会解锁"一刀切"武器。
+- **测试**：带种子的自动战斗模拟、经济膨胀模拟（24 小时）、抽奖概率（20 万次）、Boss 可击败性、存档恢复。
+
 尚未上线（游戏内不提供入口）：MODE 05 世界视觉、MODE 10 历史地图、在线私人房间、省/州级地图。详见 [KNOWN_ISSUES.md](KNOWN_ISSUES.md)。
 
 ## 精确定位计分 / Precision scoring
@@ -45,10 +60,11 @@ Light up the map, identify flags, pin countries on a borderless map (scored to 0
 
 ```bash
 bun install            # react, react-dom
-bun test tests/core.test.ts
+bun test tests/core.test.ts tests/gdp.test.ts
 bash scripts/build.sh  # → dist/
 python3 -m http.server 8765 -d dist
-node tests/e2e.mjs http://localhost:8765/   # Playwright acceptance suite
+node tests/e2e.mjs http://localhost:8765/       # Playwright: main game
+node tests/e2e-gdp.mjs http://localhost:8765/   # Playwright: GDP WARS
 ```
 
 重新生成数据：把 Natural Earth、mledoze/countries、hampusborgos/country-flags、datasets/population 克隆到同一目录后运行 `python3 scripts/build_data.py <该目录>`（见 [DATA_SOURCES.md](DATA_SOURCES.md)）。
@@ -56,6 +72,7 @@ node tests/e2e.mjs http://localhost:8765/   # Playwright acceptance suite
 ## 结构 / Layout
 
 ```
+src/gdp/      GDP WARS: config.ts (all numbers), content.ts, combat.ts, engine.ts, boss.ts, race.ts, ui/
 src/core/     scoring, spherical geometry, answer parser, RNG, profile store, sound, particles
 src/ui/       MapView (SVG, Equal Earth, pan/zoom/pinch/keyboard), shared HUD & results
 src/modes/    one file per mode (+ Duel.tsx for the four local duels)
@@ -66,7 +83,7 @@ vendor/       d3-geo and the 3 d3-array functions it needs (ISC licence)
 
 ## 文档 / Docs
 
-- [TEST_REPORT.md](TEST_REPORT.md) — 单元测试与浏览器验收测试结果
+- [TEST_REPORT.md](TEST_REPORT.md) — 单元测试与浏览器验收测试结果（含 GDP WARS）
 - [DATA_SOURCES.md](DATA_SOURCES.md) — 数据来源、授权、人工整理与分类规则
 - [DEPLOY.md](DEPLOY.md) — 部署说明
 - [KNOWN_ISSUES.md](KNOWN_ISSUES.md) — 已知问题与未完成功能

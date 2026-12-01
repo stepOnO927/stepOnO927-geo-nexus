@@ -113,3 +113,50 @@
 - TypeScript 静态类型检查（环境无 `@types/react`，见 KNOWN_ISSUES）。
 - 真实移动设备与 Safari/Firefox（仅 Chromium 模拟视口）。
 - 在线多人（未上线）。
+
+---
+
+# GDP WARS 测试（2026-12-01）
+
+## 单元 / 模拟测试 — `bun test tests/gdp.test.ts`：13 / 13 通过
+
+| 测试 | 内容 |
+|---|---|
+| phase-1 content minimums | 角色 ≥20（21）、地标 50、武器 20、怪物 15、Boss 10；每个角色都有普攻/被动/主动/终极和真实轮廓身体；21 套技能组合两两不同 |
+| soft caps | 闪避、吸血、眩晕、冷却、反击、连击、减伤叠到 5000% 也不超过上限；攻速、眩晕抗性有硬上限 |
+| no infinite loops | 两个满反击、满连击、满吸血、满眩晕的极端角色对打 600 tick：单 tick 事件数有界、反击不连锁、吸血每秒不超过上限、被眩晕方仍有 >25% 时间可行动 |
+| reproducible auto-battle | 同一种子两次模拟结果完全一致；4 个初始国家 20 分钟都能推进到 ≥10 关 |
+| inflation | 24 小时贪心模拟：数值有限；1 小时后不在前 100，8 小时后不在前 10，24 小时后排名持续上升；最高关 <400 |
+| offline cap | 离开 50 小时只计 8 小时 × 50% |
+| gacha | 三个池各 20 万次抽取，各稀有度频率与公示概率的误差 <0.35 个百分点；300 次十连全部含 SR+；UR+ 间隔从未达到 80；重复角色转为碎片 |
+| plaza stacking & gear ops | 4 件同名便利店的总效果 < 单件 ×2.8；强化、三合一合成（N→R）、分解 |
+| cities | 发达城市升级更贵；专业化判定；不同专业城市之间的贸易路线提升倍率 |
+| boss beatability | 2 小时进度存档：Boss 纸面战力至少一半高于玩家；完美反应的脚本玩家胜率 ≥60%，只会狂按攻击的脚本 ≤25% |
+| save | JSON 往返后完全一致；版本错误或空存档被拒绝；负资源和未知装备被修复 |
+| GDP RACE | 词表与 AI 赛程对同一种子完全一致；中英文按各自标准耗时归一化后，同等相对速度收益相同；只有完全正确才算对；卢森堡精英后半程完成的词更多 |
+| knowledge link | 开始前的主游戏历史不计入；之后的答对数转为知识点；一刀切武器只发放一次 |
+
+调优记录：初版因怪物指数成长、角色线性成长在第 10–17 关卡住，后改为复利成长；还修复了模拟中撤退计时始终为 0 导致永久停推的 bug。Boss 初版血量过厚（熟练也超时），降为 12 倍；海南的 Boss 回血从每秒 2% 降为 0.4%；地区级 Boss 的等效关卡从 +5 调到 +3；图瓦卢加强（攻击 9→10.5，广场加成 40%→60%，另加 15% 国库收益）。
+
+## 浏览器流程测试 — `node tests/e2e-gdp.mjs`：14 / 14 通过
+
+| | 测试 | 结果 |
+|---|---|---|
+| ✅ | Starter screen offers 4 starters |  |
+| ✅ | Auto battle runs: kills and income accumulate | kills=6 treasury=244 wave=7 |
+| ✅ | Offline earnings popup capped at 8 h | 离线收益 /  |
+| ✅ | 10-pull returns 10 results (cinematic skippable) | cinematic shown & skipped |
+| ✅ | Pull history and pity persist | pulls=70 sinceTop=37 |
+| ✅ | Level up spends treasury and raises level |  |
+| ✅ | Enhance works | 卸下 / 强化 💰30 🔩1 |
+| ✅ | City district upgrade |  |
+| ✅ | Boss fight accepts keyboard input and deals damage | width: 86.4828%; |
+| ✅ | Boss fight ends with rewards; nothing confiscated on loss | 挑战失败 |
+| ✅ | GDP RACE counts only exact answers | 正确 12 · 错误 1 |
+| ✅ | Save survives reload |  |
+| ✅ | Main game still works alongside GDP WARS |  |
+| ✅ | No console errors |  |
+
+浏览器测试中发现并修复：抽卡、强化、升级城市只在 5 秒一次的自动存档时写入，立刻关闭页面会丢失 → 改为每次操作立即存档；开局 15 秒只能打完 1 波 → 前期怪物血量和攻击减半，出怪间隔缩短。
+
+主游戏回归：`node tests/e2e.mjs` 44 / 44 通过。

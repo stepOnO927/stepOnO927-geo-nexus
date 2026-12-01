@@ -79,6 +79,10 @@ export default function Home() {
           <em>{reviewCount} {L("项", "items")}</em>
         </button>
       </section>
+      <button className="gdp-entry" onClick={() => go("/gdp")}>
+        <span style={{ fontSize: 46 }}>📈</span>
+        <div><b>GDP WARS</b><br /><span>{L("国家拟人养成 RPG：从瑙鲁、图瓦卢这样的小国出发，自动战斗、抽卡、建城、打 Boss、打字竞赛，一路超越到世界 GDP 第一。", "Cartoon nation-RPG: start as a tiny country, auto-battle, summon, build cities, fight bosses and typing races, and climb to #1 in world GDP.")}</span></div>
+      </button>
       <section className="modes" aria-label={L("游戏模式", "Game modes")}>
         {MODES.map(m => (
           <button key={m.code} className="mode-card" onClick={() => go(m.path)}>

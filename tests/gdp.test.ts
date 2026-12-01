@@ -1,0 +1,199 @@
+import { test, expect } from "bun:test";
+import { readFileSync } from "fs";
+import { CFG, RARITIES } from "../src/gdp/config";
+import { HEROES, LANDMARKS, WEAPONS, MONSTERS, BOSSES } from "../src/gdp/content";
+import { finalize, Battle, fighter } from "../src/gdp/combat";
+import * as E from "../src/gdp/engine";
+import { BossFight, botStep } from "../src/gdp/boss";
+import { buildWords, aiSchedule, ELITES, wordGain, isCorrect, expectedMs } from "../src/gdp/race";
+import { mulberry32 } from "../src/core/rng";
+
+const world = JSON.parse(readFileSync("public/data/gdp/world.json", "utf8"));
+const meta = JSON.parse(readFileSync("public/data/countries.json", "utf8"));
+
+test("phase-1 content minimums (spec §17)", () => {
+  expect(HEROES.length).toBeGreaterThanOrEqual(20);
+  expect(LANDMARKS.length + WEAPONS.length).toBeGreaterThanOrEqual(50 + 20);
+  expect(LANDMARKS.length).toBe(50);
+  expect(WEAPONS.length).toBe(20);
+  expect(MONSTERS.length).toBe(15);
+  expect(BOSSES.length).toBe(10);
+  for (const h of HEROES) {
+    expect(h.normal && h.passive && h.active && h.ult).toBeTruthy();
+    expect(h.active.fx.length).toBeGreaterThan(0); expect(h.ult.fx.length).toBeGreaterThan(0);
+    expect(world.bodies[h.id]?.length).toBeGreaterThan(20); // real outline body
+  }
+  // every hero's kit is distinct
+  const sigs = HEROES.map(h => JSON.stringify([h.active.fx, h.ult.fx, h.passive.mods, h.passive.econ]));
+  expect(new Set(sigs).size).toBe(HEROES.length);
+  for (const g of [...LANDMARKS, ...WEAPONS]) expect(Object.keys(g.main).length).toBeGreaterThan(0);
+  expect(new Set(LANDMARKS.map(g => g.id)).size).toBe(50);
+  for (const b of BOSSES) expect(b.shape === "skyline" || world.bosses[b.shape]?.length > 20).toBe(true);
+});
+
+test("soft caps hold for absurd stacks", () => {
+  const f = finalize({ atk: 10, hp: 100, def: 5, spd: 1 }, { dodge: 50, lifesteal: 50, stun: 50, cdr: 50, counter: 50, combo: 50, dr: 50, crit: 50, spdPct: 999, stunRes: 9 });
+  expect(f.dodge).toBeLessThanOrEqual(CFG.softCap.dodge!); expect(f.lifesteal).toBeLessThanOrEqual(CFG.softCap.lifesteal!);
+  expect(f.stun).toBeLessThanOrEqual(CFG.softCap.stun!); expect(f.cdr).toBeLessThanOrEqual(CFG.softCap.cdr!);
+  expect(f.counter).toBeLessThanOrEqual(CFG.softCap.counter!); expect(f.combo).toBeLessThanOrEqual(CFG.softCap.combo!);
+  expect(f.dr).toBeLessThanOrEqual(CFG.softCap.dr!); expect(f.spd).toBeLessThanOrEqual(CFG.hardMax.spd); expect(f.stunRes).toBeLessThanOrEqual(CFG.hardMax.stunRes);
+  // soft cap is monotone and starts with slope ~1
+  expect(finalize({ atk: 1, hp: 1, def: 0, spd: 1 }, { dodge: 0.05 }).dodge).toBeCloseTo(0.048, 2);
+});
+
+function brute(id: string, side: "P" | "E") {
+  return fighter({ id, name: [id, id], side, base: { atk: 10, hp: 5000, def: 10, spd: 3 }, mods: { counter: 99, combo: 99, lifesteal: 99, stun: 99, dodge: 99, crit: 1, critDmg: 2, acc: 1 } });
+}
+test("no infinite counters, combos, healing or permanent stun", () => {
+  const b = new Battle(mulberry32(7), brute("A", "P"), [brute("B", "E")], false);
+  let maxEventsPerTick = 0, hpHealedPerSec: Record<number, number> = {};
+  let bActionable = 0;
+  for (let i = 0; i < 600 && !b.over(); i++) {
+    const before = b.ev.length; b.tick();
+    maxEventsPerTick = Math.max(maxEventsPerTick, b.ev.length - before);
+    if (!b.stunned(b.enemies[0])) bActionable++;
+    for (const e of b.ev.slice(before)) if (e.k === "heal") { const s = Math.floor(e.t); hpHealedPerSec[s] = (hpHealedPerSec[s] || 0) + e.amt; }
+  }
+  // one attack ≤ 1 + 3 combo hits, each with ≤ 1 counter → bounded event count
+  expect(maxEventsPerTick).toBeLessThan(80);
+  for (const v of Object.values(hpHealedPerSec)) expect(v).toBeLessThanOrEqual(5000 * CFG.combat.lifestealPerSecondCap * 2 + 1);
+  expect(bActionable / 600).toBeGreaterThan(0.25); // stun DR + immunity: never locked down
+  const counters = b.ev.filter(e => e.k === "hit" && e.counter).length;
+  expect(counters).toBeGreaterThan(0);
+});
+
+test("auto-battle is reproducible with a seed and every starter progresses", () => {
+  for (const st of E.STARTERS) {
+    const a = E.newSave(st, world, 99, 0), b = E.newSave(st, world, 99, 0);
+    E.simulate(a, 1200, { invest: true }); E.simulate(b, 1200, { invest: true });
+    expect(a.res.gdp).toBe(b.res.gdp); expect(a.maxStage).toBe(b.maxStage);
+    expect(a.maxStage).toBeGreaterThanOrEqual(10);
+  }
+});
+
+test("economy does not inflate: 24h greedy play stays finite and gradual", () => {
+  const s = E.newSave("NRU", world, 5, 0);
+  const ranks: number[] = [];
+  for (let h = 1; h <= 24; h++) { E.simulate(s, 3600, { invest: true }); ranks.push(E.leaderboard(s, world).findIndex(r => r.player) + 1); }
+  expect(Number.isFinite(s.res.gdp) && Number.isFinite(s.res.treasury)).toBe(true);
+  expect(ranks[0]).toBeGreaterThan(100);       // not top-100 after 1 hour
+  expect(ranks[7]).toBeGreaterThan(10);        // not top-10 after 8 hours
+  expect(ranks[23]).toBeLessThan(ranks[7]);    // but clearly progressing
+  expect(s.maxStage).toBeLessThan(400);
+});
+
+test("offline earnings are capped at 8 hours", () => {
+  const s = E.newSave("TUV", world, 1, 0); s.rate = { t: 10, g: 1 };
+  s.lastSeen = 0;
+  const g = E.offlineGains(s, 1000 * 3600 * 50);
+  expect(g.hours).toBe(8); expect(g.treasury).toBeCloseTo(10 * 8 * 3600 * CFG.economy.offlineEfficiency, 3);
+});
+
+test("gacha: published rates, 10-pull guarantee, hard pity", () => {
+  for (const pool of ["hero", "landmark", "weapon"] as const) {
+    const rates = E.effectiveRates(pool);
+    expect(Object.values(rates).reduce((a, b) => a + b, 0)).toBeCloseTo(100, 6);
+    const rng = mulberry32(123); const counts: Record<string, number> = {};
+    const N = 200000; for (let i = 0; i < N; i++) { const r = E.rollRarity(pool, 0, rng); counts[r] = (counts[r] || 0) + 1; }
+    for (const r of RARITIES) expect(Math.abs((counts[r] || 0) / N * 100 - rates[r])).toBeLessThan(0.35);
+  }
+  const s = E.newSave("KIR", world, 3, 0); s.res.gold = 1e9;
+  const rng = mulberry32(9); let since = 0, maxSince = 0;
+  for (let k = 0; k < 300; k++) {
+    const out = E.pull(s, "hero", 10, "gold", rng)!;
+    expect(out.some(o => RARITIES.indexOf(o.rarity) >= RARITIES.indexOf("SR"))).toBe(true);
+    for (const o of out) { since = ["UR", "LR", "EX"].includes(o.rarity) ? 0 : since + 1; maxSince = Math.max(maxSince, since); }
+  }
+  expect(maxSince).toBeLessThan(CFG.gacha.hardPity);
+  // duplicates become shards
+  expect(Object.values(s.heroes).some(h => h.shards > 0)).toBe(true);
+});
+
+test("plaza stacking decays and gear ops work", () => {
+  const s = E.newSave("NRU", world, 4, 0); const rng = mulberry32(4);
+  s.heroes.NRU.level = 70;
+  const base = E.heroMods(s, "NRU").mods.treasury || 0;
+  s.equip.NRU.plaza = [];
+  const ids = [0, 1, 2, 3].map(() => E.addGear(s, "konbini", rng).uid);
+  ids.forEach(u => E.equip(s, "NRU", u));
+  const four = E.heroMods(s, "NRU").mods.treasury || 0;
+  const single = E.gearMain(s.gear.find(g => g.uid === ids[0])!).treasury;
+  expect(four).toBeLessThan(single * 4 * 0.7); // 1 + .6 + .36 + .216 = 2.18
+  // enhance, salvage, fuse
+  s.res.treasury = 1e9; s.res.mats = 1e6;
+  expect(E.enhance(s, ids[0])).toBe(true);
+  const fodder = [0, 1, 2].map(() => E.addGear(s, "ruler", rng).uid);
+  const fused = E.fuse(s, fodder, rng)!; expect(fused).toBeTruthy(); expect(GEARR(fused.id)).toBe("R");
+  const m = E.salvage(s, E.addGear(s, "market", rng).uid); expect(m).toBeGreaterThan(0);
+});
+const GEARR = (id: string) => E.GEAR[id].rarity;
+
+test("cities: specialization, trade synergy and anti-single-city cost", () => {
+  const s = E.newSave("DMA", world, 2, 0);
+  expect(s.cities.length).toBeGreaterThanOrEqual(3);
+  const c0 = E.cityCost(s, 0, "com");
+  s.cities[0].d.com = 10; s.cities[0].d.res = 5;
+  expect(E.cityCost(s, 0, "fin")).toBeGreaterThan(E.cityCost(s, 1, "fin")); // a developed city costs more to grow
+  expect(E.specialization(s.cities[0])).toBe("com");
+  s.cities[1].d.fin = 10; s.cities[0].d.trans = 3; s.cities[1].d.trans = 3;
+  const before = E.cityMult(s, 0);
+  expect(E.setRoute(s, 0, 1)).toBe(true);
+  expect(E.cityMult(s, 0)).toBeGreaterThan(before);
+  expect(c0).toBeGreaterThan(0);
+  expect(E.cityTier(s.cities[0])).toBeGreaterThanOrEqual(1);
+});
+
+test("bosses are beatable by skill above the player's power, and not by standing still", () => {
+  const s = E.newSave("DMA", world, 11, 0);
+  E.simulate(s, 2 * 3600, { invest: true });
+  let skilledWins = 0, afkWins = 0, fights = 0, stronger = 0;
+  for (const b of BOSSES) for (const seed of [1, 2]) {
+    fights++;
+    const mk = () => new BossFight(b, E.playerFighter(s), E.bossFighter(s, b.id), mulberry32(seed * 97 + b.id.length));
+    const f1 = mk(), f2 = mk();
+    if (E.power({ ...finalize(f1.boss.base, f1.boss.mods) }) > E.power(E.heroFinal(s, s.leader))) stronger++;
+    for (let i = 0; i < 1600 && !f1.result(); i++) { botStep(f1, "skilled"); f1.tick(); }
+    for (let i = 0; i < 1600 && !f2.result(); i++) { botStep(f2, "afk"); f2.tick(); }
+    if (f1.result() === "win") skilledWins++; if (f2.result() === "win") afkWins++;
+  }
+  expect(stronger).toBeGreaterThanOrEqual(fights / 2);   // bosses out-power the player on paper…
+  expect(skilledWins / fights).toBeGreaterThanOrEqual(0.6); // …yet good play wins most fights
+  expect(afkWins / fights).toBeLessThanOrEqual(0.25);      // and mashing attack doesn't
+});
+
+test("save round-trip and corrupted save handling", () => {
+  const s = E.newSave("KIR", world, 8, 0); E.simulate(s, 300, { invest: true });
+  const back = E.validate(JSON.parse(JSON.stringify(s)));
+  expect(back).toEqual(JSON.parse(JSON.stringify(s)));
+  expect(E.validate({ v: 2 })).toBeNull(); expect(E.validate(null)).toBeNull();
+  const broken = JSON.parse(JSON.stringify(s)); broken.res.treasury = -5; broken.gear.push({ uid: "x", id: "nope", lvl: 0, subs: [] });
+  const fixed = E.validate(broken)!; expect(fixed.res.treasury).toBe(0); expect(fixed.gear.some(g => g.id === "nope")).toBe(false);
+});
+
+test("GDP RACE: AI is precomputed, deterministic, and languages are normalised", () => {
+  const w1 = buildWords(meta, "en", mulberry32(5)), w2 = buildWords(meta, "en", mulberry32(5));
+  expect(w1.map(w => w.text)).toEqual(w2.map(w => w.text));
+  for (const e of ELITES) {
+    const a = aiSchedule(e, w1, 1, "en", mulberry32(1)), b = aiSchedule(e, w1, 1, "en", mulberry32(1));
+    expect(a).toEqual(b);
+  }
+  const zh = buildWords(meta, "zh", mulberry32(5));
+  // the same relative speed earns comparable GDP in either language
+  const gEn = wordGain(w1[0], expectedMs(w1[0], "en"), 0, 1, "en") / (0.6 + 0.4 * w1[0].diff);
+  const gZh = wordGain(zh[0], expectedMs(zh[0], "zh"), 0, 1, "zh") / (0.6 + 0.4 * zh[0].diff);
+  expect(gEn).toBeCloseTo(gZh, 6);
+  expect(isCorrect(w1[0], w1[0].text.toUpperCase())).toBe(true);
+  expect(isCorrect(w1[0], w1[0].text.slice(0, -1))).toBe(false);
+  // Luxembourg really is slow early and fast late
+  const lux = aiSchedule(ELITES.find(e => e.id === "LUX")!, w1, 1, "en", mulberry32(2));
+  const first = lux.filter(e => e.t < 20000).length, last = lux.filter(e => e.t > 40000).length;
+  expect(last).toBeGreaterThan(first);
+});
+
+test("knowledge link is one-way and grants the One Sweep weapon once", () => {
+  const s = E.newSave("NRU", world, 1, 0); const rng = mulberry32(1);
+  E.syncKnowledge(s, 500, {}, rng); expect(s.res.kp).toBe(0);           // history before starting doesn't count
+  E.syncKnowledge(s, 530, { ONE_SWEEP: 1 }, rng); expect(s.res.kp).toBe(30);
+  E.syncKnowledge(s, 530, { ONE_SWEEP: 1 }, rng);
+  expect(s.gear.filter(g => g.id === "oneSweep").length).toBe(1);
+});

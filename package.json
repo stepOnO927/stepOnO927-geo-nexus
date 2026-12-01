@@ -6,10 +6,10 @@
   "type": "module",
   "scripts": {
     "build": "bash scripts/build.sh",
-    "test": "bun test tests/core.test.ts",
-    "e2e": "node tests/e2e.mjs http://localhost:8765/",
+    "test": "bun test tests/core.test.ts tests/gdp.test.ts",
+    "e2e": "node tests/e2e.mjs http://localhost:8765/ && node tests/e2e-gdp.mjs http://localhost:8765/",
     "serve": "python3 -m http.server 8765 -d dist",
-    "data": "python3 scripts/build_data.py ../src-data"
+    "data": "python3 scripts/build_data.py ../src-data && python3 scripts/build_gdp_data.py ../src-data"
   },
   "dependencies": {
     "react": "19.2.8",

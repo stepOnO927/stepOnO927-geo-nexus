@@ -18,6 +18,7 @@ import Capitals from "./modes/Capitals";
 import HigherLower from "./modes/HigherLower";
 import Duel from "./modes/Duel";
 import Review from "./modes/Review";
+import GdpApp from "./gdp/ui/GdpApp";
 
 function Toasts() {
   const [list, setList] = useState<(Ach & { k: number })[]>([]);
@@ -55,6 +56,7 @@ function App() {
     case "higher": page = <HigherLower />; break;
     case "duel": page = <Duel />; break;
     case "review": page = <Review />; break;
+    case "gdp": page = <GdpApp />; break;
     case "settings": page = <SettingsPage />; break;
     case "profile": page = <ProfilePage />; break;
     case "about": page = <AboutPage />; break;

@@ -9,6 +9,11 @@
 | 梵蒂冈人口 | Natural Earth POP_EST（世界银行无此条目） | 公有领域 | 同上，年份随数据标注 |
 | d3-geo 3.1.2、d3-array（3 个函数） | github.com/d3/d3-geo, d3-array | ISC | 投影、路径、球面包含判断 |
 
+| GDP WARS：国家背景 GDP（GDP_MD，2019 年为主） | Natural Earth admin-0 属性 | 公有领域 | AI 排行榜起点与角色背景（不决定战斗力） |
+| GDP WARS：城市（名称、中文名、人口、坐标） | Natural Earth 10m populated places | 公有领域 | 玩家城市；城市点不足 3 个的微型国家用 admin-1 行政区补足 |
+| GDP WARS：Boss 轮廓 | Natural Earth 10m admin-1（上海、东京都、得克萨斯、海南、马里兰、巴伐利亚、迪拜酋长国；西伯利亚 = 俄罗斯西伯利亚联邦区各主体合并）、admin-0（香港） | 公有领域 | Boss 身体；纽约用风格化天际线 |
+| GDP WARS：角色身体 | 本项目 1:10m 国界（public/data/geo）经等积方位投影 + 简化 | 公有领域 | 角色身体；图瓦卢、基里巴斯、马尔代夫取主环礁（富纳富提、塔拉瓦、北马累）各小岛的包络线 |
+
 `public/data/countries.json` 由 mledoze/countries 派生，因此该文件按 ODbL 1.0 提供。
 
 ## 人工整理（scripts/curated.py）
@@ -36,3 +41,7 @@
 
 - 不调用任何语言模型生成地理事实。“这是哪个国家？”的情报全部由上述字段模板化生成。
 - 未经逐张核验授权的照片（MODE 05）、未经核验的历史边界（MODE 10）均未上线。
+
+## GDP WARS 设计内容
+
+角色技能、装备效果、怪物与 Boss 设定都是游戏设计（scripts 以外的 `src/gdp/content.ts`），其中引用的事实性元素（.tv 域名、沸腾湖、UTC+14、主权财富基金、三角洲工程等）是可核查的常识；数值全部集中在 `src/gdp/config.ts`。现实 GDP 只作为背景与 AI 起点，不影响战斗力。梵蒂冈在 Natural Earth 中没有 GDP 数据，因此不参加 GDP 排行榜。
