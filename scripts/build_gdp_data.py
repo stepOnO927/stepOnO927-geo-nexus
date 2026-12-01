@@ -139,9 +139,11 @@ def atoll(polys, km):
 
 # ---------- character bodies ----------
 CHARS = ["NRU", "TUV", "DMA", "KIR", "MDV", "NOR", "MNG", "CHL", "NLD", "CAN", "ITA", "CHE", "ISL", "BRA",
-         "JPN", "USA", "CHN", "LUX", "VAT", "SGP", "LIE"]
+         "JPN", "USA", "CHN", "LUX", "VAT", "SGP", "LIE",
+         # WORLD STAGES content expansion (40 countries)
+         "IND", "AUS", "SMR", "PLW", "MHL", "STP", "RUS", "GBR", "FRA", "DEU", "KOR", "EGY", "MEX", "NGA", "TUR", "IDN", "ESP", "ARG", "ZAF"]
 bodies = {}
-ATOLLS = {"TUV": 15, "KIR": 30, "MDV": 30}  # Funafuti, Tarawa, North Malé atolls
+ATOLLS = {"TUV": 15, "KIR": 30, "MDV": 30, "MHL": 30}  # Funafuti, Tarawa, North Malé, Majuro atolls
 for cid in CHARS:
     if cid in ATOLLS:
         bodies[cid] = outline(atoll(geo_of(cid), ATOLLS[cid]), keep_km=100)
@@ -161,6 +163,16 @@ bosses = {
     "maryland": outline(a1(lambda q: q["iso_3166_2"] == "US-MD")),
     "bavaria": outline(a1(lambda q: q["iso_3166_2"] == "DE-BY")),
     "dubai": outline(a1(lambda q: q["adm0_a3"] == "ARE" and q["name"] == "Dubay"), keep_km=100),
+    # WORLD STAGES: 10 more bosses (20 total)
+    "beijing": outline(a1(lambda q: q["iso_3166_2"] == "CN-BJ")),
+    "chongqing": outline(a1(lambda q: q["iso_3166_2"] == "CN-CQ")),
+    "guangdong": outline(a1(lambda q: q["iso_3166_2"] == "CN-GD"), keep_km=300),
+    "paris": outline(a1(lambda q: q["iso_3166_2"] == "FR-75"), keep_km=50),
+    "london": outline(a1(lambda q: q["adm0_a3"] == "GBR" and q.get("region") == "Greater London"), keep_km=80),
+    "cairo": outline(a1(lambda q: q["iso_3166_2"] == "EG-C"), keep_km=200),
+    "istanbul": outline(a1(lambda q: q["adm0_a3"] == "TUR" and q["name"] == "Istanbul"), keep_km=120),
+    "california": outline(a1(lambda q: q["iso_3166_2"] == "US-CA"), keep_km=400),
+    "hokkaido": outline(a1(lambda q: q["iso_3166_2"] == "JP-01"), keep_km=300),
 }
 import re
 def rings_of(path):
@@ -242,6 +254,20 @@ CITIES = {
     "C_REK": ("Reykjavík", "ISL", "admin-1 Reykjavík", a1(lambda q: q["adm0_a3"] == "ISL" and q["name"] == "Reykjavík")),
     "C_MCO": ("Monaco", "MCO", "admin-0 MCO", a0("MCO")),
     "C_IST": ("Istanbul", "TUR", "admin-1 Istanbul (metropolitan municipality)", a1(lambda q: q["adm0_a3"] == "TUR" and q["name"] == "Istanbul")),
+    # WORLD STAGES: 13 more special cities (25 total)
+    "C_BJS": ("Beijing", "CHN", "admin-1 CN-BJ", a1(lambda q: q["iso_3166_2"] == "CN-BJ")),
+    "C_SZX": ("Shenzhen", "CHN", "landmark model (tech tower)", None),
+    "C_CKG": ("Chongqing", "CHN", "admin-1 CN-CQ", a1(lambda q: q["iso_3166_2"] == "CN-CQ")),
+    "C_DTW": ("Detroit", "USA", "landmark model (car factory)", None),
+    "C_BOM": ("Mumbai", "IND", "landmark model (gateway arch)", None),
+    "C_RTM": ("Rotterdam", "NLD", "landmark model (port crane)", None),
+    "C_ATH": ("Athens", "GRC", "landmark model (temple)", None),
+    "C_ROM": ("Rome", "ITA", "landmark model (amphitheatre)", None),
+    "C_BAL": ("Baltimore", "USA", "landmark model (harbour)", None),
+    "C_SAO": ("São Paulo", "BRA", "landmark model (skyline)", None),
+    "C_PAR": ("Paris", "FRA", "admin-1 FR-75 (Paris)", a1(lambda q: q["iso_3166_2"] == "FR-75")),
+    "C_CAI": ("Cairo", "EGY", "admin-1 EG-C (Cairo governorate)", a1(lambda q: q["iso_3166_2"] == "EG-C")),
+    "C_SEL": ("Seoul", "KOR", "admin-1 KR-11", a1(lambda q: q["iso_3166_2"] == "KR-11")),
 }
 NATIONAL = {"HKG": "CHN", "MAC": "CHN"}  # GDP per capita proxy for SARs uses their own WB series below
 city_out = {}

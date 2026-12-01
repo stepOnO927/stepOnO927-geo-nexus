@@ -17,7 +17,7 @@ const foe = (o: Partial<Spec> = {}): Spec => dummy({ id: "M", kind: "monster", s
 function squadSave(ids: string[], lv = 60, civ: string | null = null) {
   const s = E.newSave("NRU", world, 11, 0);
   for (const id of ids) { s.heroes[id] = { id, level: lv, stars: 0, shards: 0 }; s.equip[id] ||= { plaza: [] }; }
-  s.heroes.NRU.level = lv; s.team = { slots: [...ids, null, null, null, null, null].slice(0, 5), formation: "2-3", civ };
+  s.heroes.NRU.level = lv; s.maxStage = Math.max(s.maxStage, 30); s.team = { slots: [...ids, null, null, null, null, null].slice(0, 5), formation: "2-3", civ };
   if (civ) s.civs[civ] = { shards: 0, awakened: false };
   return s;
 }
@@ -129,7 +129,7 @@ test("§8 skill trees: every character has ≥2 routes with mechanics at Lv10/25
 });
 
 test("§9 the 8 bonds activate from team composition and each fires a real effect", () => {
-  expect(BONDS.length).toBe(8);
+  expect(BONDS.length).toBe(12);
   expect([...Q.bondsOf(["NRU", "TUV"], null)]).toEqual(expect.arrayContaining(["micro", "island"]));
   expect(Q.bondsOf(["ITA", "C_VCE"], null).has("med")).toBe(true);
   expect(Q.bondsOf(["CHN", "C_IST"], "HAN").has("silk")).toBe(true);
@@ -174,7 +174,8 @@ test("§11 boss fights: switch the controlled character; ultimates are manual", 
 });
 
 test("§12 content: 12 city characters, 15 required civilisations (+1), each fully specified; civ outlines use one dataset year", () => {
-  expect(CITY_CHARS.map(c => c.id).sort()).toEqual(["C_DXB", "C_HKG", "C_IST", "C_LAS", "C_MCO", "C_MFM", "C_NYC", "C_REK", "C_SHA", "C_TYO", "C_VAT", "C_VCE"]);
+  for (const id of ["C_DXB", "C_HKG", "C_IST", "C_LAS", "C_MCO", "C_MFM", "C_NYC", "C_REK", "C_SHA", "C_TYO", "C_VAT", "C_VCE"]) expect(CITY_CHARS.some(c => c.id === id)).toBe(true);
+  expect(CITY_CHARS.length).toBe(25); expect(HEROES.length).toBe(40);
   const need = ["ROM", "CAR", "KHW", "HAN", "TANG", "BYZ", "MAC", "SAS", "EGY", "MON", "MING", "INC", "AZT", "DAL", "XIA"];
   for (const id of need) expect(CIVS.some(c => c.id === id)).toBe(true);
   for (const c of CIVS) { expect(c.passive.flag && c.skill.fx.length && c.summon && c.awaken.flag).toBeTruthy(); expect(c.era[0]).toMatch(/疆域/); }
@@ -182,6 +183,7 @@ test("§12 content: 12 city characters, 15 required civilisations (+1), each ful
   expect(civData.license).toMatch(/GPL-3\.0/);
   for (const c of CITY_CHARS) { const w = world.cityChars[c.id]; expect(w.outline).toBeTruthy(); if (!w.body) expect(w.outline).toMatch(/landmark/); }
   for (const c of CITY_CHARS) if (["C_HKG", "C_MFM", "C_MCO", "C_VAT"].includes(c.id)) expect(c.emblem).toBe("flag"); else expect(c.emblem).toBe("original");
+  for (const c of CITY_CHARS) for (const fx of [...c.active.fx, ...c.ult.fx]) expect(typeof fx.k).toBe("string");
 });
 
 test("§13 save migration v1 → v2 keeps progress and builds a team", () => {

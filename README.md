@@ -23,6 +23,10 @@ Light up the map, identify flags, pin countries on a borderless map (scored to 0
 | VS | 同屏双人 Local duel | 闪电对决 / 综合竞技、领土争夺、定位对决、生存挑战 |
 | — | 系统 | 结算评级 S+…F、连击 COMBO→BEYOND HUMAN、10 个成就、本地档案与掌握地图、智能复习、每日挑战（全球同种子）、中英文切换、音量/静音/礼花/减少动效 |
 
+### GDP WARS — WORLD STAGES（全球场景与章节）
+
+84 个场景、13 个章节、六层视差、37 种动态背景物体、10 种天气与昼夜、25 种会真正影响战斗的环境机制（均有预警）、历史场景文明联动演出、Boss 登场与阶段场景变化、彩蛋、场景图鉴/训练/欣赏模式、程序生成原创音乐、三档画质。另补上了科技树、世界探索、文物博物馆、世界事件、新闻台、隐藏角色、装备套装/锁定/重铸/继承/额外槽位、经济纪元、新手教程、好友切磋码，以及 40 国家 / 25 城市 / 100 地标 / 30 武器 / 25 怪物 / 20 Boss / 12 羁绊的内容量。
+
 ### GDP WARS — UPDATE II「文明觉醒」
 
 五人小队（2 前排 + 3 后排）+ 远古文明助阵位、5 种阵型与拖拽编队、预设与一键推荐；子弹真实飞行、命中才结算的新战斗引擎（9 种武器弹道，canvas 批量绘制）；人口决定攻击频率、人均 GDP 决定攻击质量（世界银行 2023）；每名角色两条以上技能路线（Lv10/25/50/75/100）；瑙鲁“小岛奇兵！！！”；12 个特殊城市角色、16 个远古文明与文明馆、8 个机制羁绊、多阶段 Boss 与 Boss 战角色切换。详见 [KNOWN_ISSUES.md](KNOWN_ISSUES.md) 的 UPDATE II 部分。
@@ -69,6 +73,7 @@ bash scripts/build.sh  # → dist/
 python3 -m http.server 8765 -d dist
 node tests/e2e.mjs http://localhost:8765/       # Playwright: main game
 bun test tests/war.test.ts                      # UPDATE II acceptance (squad engine)
+bun test tests/stages.test.ts                   # WORLD STAGES + long-term systems
 node tests/e2e-gdp.mjs http://localhost:8765/   # Playwright: GDP WARS
 ```
 
@@ -77,7 +82,7 @@ node tests/e2e-gdp.mjs http://localhost:8765/   # Playwright: GDP WARS
 ## 结构 / Layout
 
 ```
-src/gdp/      GDP WARS: config.ts (all numbers), content.ts, content2.ts (cities, civs, bonds, trees, phases), war.ts (squad engine), squad.ts (save → squad), combat.ts, engine.ts, boss.ts, race.ts, ui/ (War.tsx = scene, team, trees, museum, squad boss)
+src/gdp/      GDP WARS: stages.ts (scenes/chapters/mechanics data), env.ts (scene mechanics in battle), music.ts, metadata.ts + meta.ts (tech/exploration/museum/events/eras/…), content3.ts (expansion), config.ts (all numbers), content.ts, content2.ts (cities, civs, bonds, trees, phases), war.ts (squad engine), squad.ts (save → squad), combat.ts, engine.ts, boss.ts, race.ts, ui/ (War.tsx = scene, team, trees, museum, squad boss)
 src/core/     scoring, spherical geometry, answer parser, RNG, profile store, sound, particles
 src/ui/       MapView (SVG, Equal Earth, pan/zoom/pinch/keyboard), shared HUD & results
 src/modes/    one file per mode (+ Duel.tsx for the four local duels)

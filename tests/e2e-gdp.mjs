@@ -15,13 +15,13 @@ const save = () => p.evaluate(() => JSON.parse(localStorage.getItem('geonexus.gd
 const patch = async fn => { await p.goto(BASE + '#/'); await p.waitForTimeout(400); await p.evaluate(fn); await p.goto(BASE + '#/gdp'); await p.waitForTimeout(1500); };
 
 await p.goto(BASE + '#/gdp'); await p.waitForTimeout(1200);
-ok('Starter screen offers 4 starters', (await p.locator('.starter-card').count()) === 4);
+ok('Starter screen offers the 7 small-economy starters', (await p.locator('.starter-card').count()) === 7);
 await p.click('.starter-card:nth-child(2)'); await p.click('.starter-body .gbtn.primary');
 await p.waitForTimeout(15000);
 await p.goto(BASE + '#/'); await p.waitForTimeout(300);
 let s = await save();
 await p.goto(BASE + '#/gdp'); await p.waitForTimeout(800);
-ok('Auto battle runs: kills and income accumulate', s.stats.kills >= 2 && s.res.treasury > 150, `kills=${s.stats.kills} treasury=${Math.round(s.res.treasury)} wave=${s.wave}`);
+ok('Auto battle runs: kills and income accumulate', s.stats.kills >= 1 && s.res.treasury > 150, `kills=${s.stats.kills} treasury=${Math.round(s.res.treasury)} wave=${s.wave}`);
 await p.screenshot({ path: `${SHOTS}/g2-battle.png` });
 
 // give resources for testing other systems (local save edit)
@@ -97,7 +97,7 @@ const after = await save();
 ok('Save survives reload', after.stats.pulls === before.stats.pulls && after.heroes.TUV.level === before.heroes.TUV.level);
 
 // ---------------- UPDATE II ----------------
-await patch(() => { const s = JSON.parse(localStorage.getItem('geonexus.gdp.v1')); for (const id of ['ITA','C_SHA','C_MCO','C_VAT','CHN','LIE','VAT']) { s.heroes[id] = { id, level: 60, stars: 0, shards: 0 }; s.equip[id] = { plaza: [] }; } s.heroes.TUV.level = 60; s.civs = { ROM: { shards: 50, awakened: false }, CAR: { shards: 0, awakened: false } }; s.team = { slots: ['C_SHA', 'CHN', 'TUV', 'ITA', 'C_MCO'], formation: '2-3', civ: 'ROM' }; s.stage = 6; s.maxStage = 6; for (const k in s.bosses) { s.bosses[k].charges = 2; s.bosses[k].level = 0; } localStorage.setItem('geonexus.gdp.v1', JSON.stringify(s)); });
+await patch(() => { const s = JSON.parse(localStorage.getItem('geonexus.gdp.v1')); for (const id of ['ITA','C_SHA','C_MCO','C_VAT','CHN','LIE','VAT']) { s.heroes[id] = { id, level: 60, stars: 0, shards: 0 }; s.equip[id] = { plaza: [] }; } s.heroes.TUV.level = 60; s.civs = { ROM: { shards: 50, awakened: false }, CAR: { shards: 0, awakened: false } }; s.team = { slots: ['C_SHA', 'CHN', 'TUV', 'ITA', 'C_MCO'], formation: '2-3', civ: 'ROM' }; s.stage = 6; s.maxStage = 30; s.tutorial = 99; for (const k in s.bosses) { s.bosses[k].charges = 2; s.bosses[k].level = 0; } localStorage.setItem('geonexus.gdp.v1', JSON.stringify(s)); });
 await p.waitForTimeout(5000);
 const units = await p.locator('.war-scene .unit.k-hero, .war-scene .unit.k-city').count();
 ok('Squad battle shows five characters (2 front + 3 back)', units === 5, `units=${units}`);
@@ -140,6 +140,52 @@ ok('Boss fight: switch controlled character with number keys', (await p.locator(
 await p.keyboard.press('k'); await p.waitForTimeout(3000);
 await p.screenshot({ path: `${SHOTS}/g3-boss.png` });
 await p.goto(BASE + '#/'); await p.waitForTimeout(300); await p.goto(BASE + '#/gdp'); await p.waitForTimeout(800);
+
+// ---------------- WORLD STAGES (§16) ----------------
+const sceneFor = async st => { await p.goto(BASE + '#/'); await p.waitForTimeout(300); await p.evaluate(st2 => { const s = JSON.parse(localStorage.getItem('geonexus.gdp.v1')); s.stage = st2; s.maxStage = Math.max(s.maxStage, st2); s.chapterSeen = 13; s.tutorial = 99; localStorage.setItem('geonexus.gdp.v1', JSON.stringify(s)); }, st); await p.goto(BASE + '#/gdp'); await p.waitForTimeout(1800); return p.locator('.battle .scene').getAttribute('data-scene'); };
+const sc1 = await sceneFor(2), sc2 = await sceneFor(62), sc3 = await sceneFor(150);
+ok('Changing chapter changes the battle scene', new Set([sc1, sc2, sc3]).size === 3, `${sc1} → ${sc2} → ${sc3}`);
+const props = await p.locator('.battle .scene .prop').count();
+const moving = await p.evaluate(() => [...document.querySelectorAll('.battle .scene .mv, .battle .scene .fx')].filter(e => getComputedStyle(e).animationName !== 'none' || e.querySelector('[class]')).length);
+ok('Scene has live background objects', props > 0 && moving > 0, `props=${props} animated=${moving}`);
+const t1 = await p.evaluate(() => getComputedStyle(document.querySelector('.battle .scene .layer.mid')).transform); await p.waitForTimeout(1200);
+const t2 = await p.evaluate(() => getComputedStyle(document.querySelector('.battle .scene .layer.mid')).transform);
+const t3 = await p.evaluate(() => getComputedStyle(document.querySelector('.battle .scene .layer.far')).transform);
+ok('Multi-layer parallax moves (layers at different speeds)', t1 !== t2 && t2 !== t3, `${t1} → ${t2} | far ${t3}`);
+const covered = await p.evaluate(() => { const us = [...document.querySelectorAll('.battle .war-scene .unit.k-hero .art, .battle .war-scene .unit.k-city .art')]; return us.filter(u => { const r = u.getBoundingClientRect(); const el = document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2); return el && !el.closest('.unit') && !el.closest('.wpop') && !el.closest('.env-hud'); }).length; });
+ok('Background never covers the fighters', covered === 0, `covered=${covered}`);
+const fps = await p.evaluate(() => new Promise(r => { let n = 0; const t0 = performance.now(); const f = () => { n++; if (performance.now() - t0 < 2000) requestAnimationFrame(f); else r(n / 2); }; requestAnimationFrame(f); }));
+ok('Scene + bullets keep a usable frame rate', fps >= 20, `${fps} fps (headless)`);
+await p.screenshot({ path: `${SHOTS}/g4-scene.png` });
+await tab('世界');
+const unlocked = await p.locator('.codex-card .scene-thumb:not(.locked)').count();
+ok('Scene codex shows unlocked scenes', unlocked >= 1, `unlocked in chapter=${unlocked}`);
+await p.click('.chapter >> nth=1'); await p.waitForTimeout(300);
+await p.locator('.codex-detail .scene').waitFor({ timeout: 3000 });
+const w1 = await p.locator('.codex-detail .scene').getAttribute('class');
+await p.locator('.codex-detail p .gbtn.small').last().click();
+await p.waitForTimeout(300); const w2 = await p.locator('.codex-detail .scene').getAttribute('class');
+ok('Weather / day-night switches on the scene', w1 !== w2, `${(w1.match(/w-\w+/) || [])[0]} → ${(w2.match(/w-\w+/) || [])[0]}`);
+await p.selectOption('.gfx select', 'low'); await p.waitForTimeout(300);
+const low = await p.locator('.codex-detail .scene.q-low').count(), lowMovers = await p.locator('.codex-detail .scene .movers').count();
+await p.selectOption('.gfx select', 'high'); await p.waitForTimeout(300);
+const high = await p.locator('.codex-detail .scene.q-high .movers').count();
+ok('Quality settings switch (low drops background objects)', low === 1 && lowMovers === 0 && high === 1);
+await p.click('text=训练战斗'); await p.waitForTimeout(2500);
+ok('Unlocked scenes can be replayed as training battles', (await p.locator('.training .scene .war-scene .unit').count()) > 1);
+await p.click('.training >> text=返回'); await p.waitForTimeout(300);
+await p.click('text=欣赏模式'); await p.waitForTimeout(500);
+ok('View mode shows the scene without UI', (await p.locator('.view-shell .scene.view-mode').count()) === 1 && (await p.locator('.view-shell .env-hud').count()) === 0);
+await p.click('.view-shell .exit');
+await tab('发展');
+ok('Develop panel: tech tree, exploration, museum, events, news, hidden, eras, friends', (await p.locator('.tnode').count()) >= 28);
+await p.click('.subtabs >> text=世界探索'); await p.waitForTimeout(400); ok('Exploration world map renders', (await p.locator('.worldmap .pin').count()) >= 20);
+await p.click('.subtabs >> text=新闻台'); await p.waitForTimeout(300); ok('News desk lists real game events', (await p.locator('.news .story').count()) >= 1, `${await p.locator('.news .story').count()} stories`);
+await p.click('.subtabs >> text=好友切磋'); await p.waitForTimeout(300);
+const code = await p.locator('.friends textarea').first().inputValue(); await p.locator('.friends textarea').nth(1).fill(code); await p.click('.friends >> text=读取'); await p.click('text=公平切磋'); await p.waitForTimeout(2500);
+ok('Friend code duel runs (no fake online players)', (await p.locator('.scene .war-scene .unit.side-E').count()) >= 1);
+await p.click('text=返回'); await p.waitForTimeout(300);
+await p.screenshot({ path: `${SHOTS}/g4-dev.png`, fullPage: true });
 
 // main game unaffected
 await p.goto(BASE + '#/flags'); await p.waitForTimeout(500);

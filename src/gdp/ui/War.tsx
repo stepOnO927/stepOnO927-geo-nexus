@@ -13,6 +13,12 @@ import { sfx } from "../../core/sound";
 import { fx } from "../../core/fx";
 import { CountryChar, Monster, BossBody, type Pose } from "./Char";
 import { useGame, fmtNum, hname } from "./GdpApp";
+import * as M from "../meta";
+import { SLOT_STAGES, HIDDEN } from "../metadata";
+import { SceneView } from "./Scene";
+import { BOSS_SCENE } from "./Stages";
+import { SCENE } from "../stages";
+import { playMusic } from "../music";
 
 const T = (x: [string, string], lang: string) => x[lang === "zh" ? 0 : 1];
 type CityW = { body: string; face: [number, number, number]; outline: string; pop: number; gdppc: number; gdppcYear: number; popSrc: string; gdppcSrc: string };
@@ -21,16 +27,34 @@ const cityW = (world: E.WorldData, id: string): CityW | undefined => (world as a
 // ---------------- landmark models for cities without a usable outline ----------------
 const NYC_BODY = "M5 95V60h8V40h10v-15h6v15h8V55h10V20l6-12 6 12v35h10V35h12v60h8V48h10v47z";
 const LAS_BODY = "M18 92V40q0-22 32-26q32 4 32 26v52h-12V58H30v34z";
+// original landmark-model bodies for cities without a usable administrative outline
+const LANDMARK_BODY: Record<string, { body: string; face: [number, number, number] }> = {
+  C_LAS: { body: LAS_BODY, face: [50, 40, 13] },
+  C_SZX: { body: "M34 95V30l8-18h16l8 18v65z", face: [50, 55, 13] },                                    // tech tower
+  C_DTW: { body: "M5 95V50l18 10V50l18 10V50l18 10V30h10v-14h8v14h16v65z", face: [55, 72, 13] },       // car plant with chimney
+  C_BOM: { body: "M10 95V35q0-25 40-25t40 25v60H66V55q0-14-16-14T34 55v40z", face: [50, 28, 12] },     // gateway arch
+  C_RTM: { body: "M20 95V20h10v10h55v10H40v55z", face: [32, 60, 9] },                                  // port crane
+  C_ATH: { body: "M8 95V45h84v50zM4 45l46-30l46 30z", face: [50, 68, 14] },                             // temple
+  C_ROM: { body: "M6 95V40q44-24 88 0v55z", face: [50, 64, 15] },                                       // amphitheatre
+  C_BAL: { body: "M6 95V60h20V40l14-12l14 12v20h40v35z", face: [55, 76, 12] },                          // harbour & lighthouse
+  C_SAO: { body: "M4 95V45h14V25h16v20h12V15h16v30h12V35h22v60z", face: [50, 66, 14] },                 // skyline
+};
+const HIDDEN_BODY: Record<string, { body: string; face: [number, number, number] }> = {
+  X_WANDA: { body: "M4 95V40h92v55zM10 40V28h80v12z", face: [50, 64, 15] }, X_PENGUIN: { body: "M50 6q30 0 34 40q4 40-34 48q-38-8-34-48q4-40 34-40z", face: [50, 36, 14] },
+  X_ISS: { body: "M2 40h30v20H2zM68 40h30v20H68zM32 44h36v12H32zM44 30h12v40H44z", face: [50, 50, 7] }, X_LOST: { body: "M6 95V55l12-10V30l10-8l10 8v15h24V25l12-12l12 12v70z", face: [55, 66, 13] },
+};
 export function bodyOf(world: E.WorldData, id: string): { body: string; face: [number, number, number] } {
-  if (Q.isCity(id)) { const c = cityW(world, id); if (c?.body) return { body: c.body, face: c.face }; return id === "C_LAS" ? { body: LAS_BODY, face: [50, 40, 13] } : { body: NYC_BODY, face: [52, 62, 14] }; }
+  if (HIDDEN_BODY[id]) return HIDDEN_BODY[id];
+  if (Q.isCity(id)) { const c = cityW(world, id); if (c?.body) return { body: c.body, face: c.face }; return LANDMARK_BODY[id] || { body: NYC_BODY, face: [52, 62, 14] }; }
   return { body: world.bodies[id], face: world.faces[id] };
 }
 const WEAPON_ICON: Record<string, string> = { calculator: "🧮", stamp: "🔖", cheese: "🧀", pizza: "🍕", watch: "⌚", briefcase: "💼", cone: "🔺", hsrsword: "🚄", boomerang: "💳", baguette: "🥖", dish: "📡", globe: "🌐", gavel: "🔨", miniscraper: "🏢", error404: "⚠️", ruler: "📏", compass: "🧭", umbrella: "☂️", piggy: "🐷", oneSweep: "🗡️" };
 export function Hero({ id, pose = "idle", size = 96, flip }: { id: string; pose?: Pose; size?: number; flip?: boolean }) {
   const { s, world } = useGame();
   const { body, face } = bodyOf(world, id);
-  const c = Q.isCity(id) ? E.CITY[id] : null;
+  const c = Q.isCity(id) ? E.CITY[id] : null; const hid = HIDDEN.find(h => h.id === id);
   const w = s.gear.find(g => g.uid === s.equip[id]?.weapon)?.id;
+  if (hid) return <CountryChar id={id} body={body} face={face} anim={E.HERO[id].anim} pose={pose} size={size} flip={flip} emblem={{ color: hid.color, glyph: hid.glyph }} weapon={w ? WEAPON_ICON[w] : undefined} />;
   return <CountryChar id={id} body={body} face={face} anim={E.HERO[id].anim} pose={pose} size={size} flip={flip}
     flag={c?.emblem === "flag" ? c.flag : undefined} emblem={c && c.emblem === "original" ? { color: c.color, glyph: c.glyph } : undefined} weapon={w ? WEAPON_ICON[w] : undefined} />;
 }
@@ -51,6 +75,8 @@ function SummonSprite({ kind, pose, size = 56 }: { kind: string; pose: WPose; si
     caravan: <g><ellipse cx="44" cy="56" rx="26" ry="14" fill="#d9a066" {...st} /><path d="M38 42q6-12 12 0" fill="#d9a066" {...st} /><rect x="56" y="34" width="22" height="18" fill="#5c8a3a" {...st} />{eyes(44, 56)}</g>,
     building: <g><rect x="30" y="10" width="40" height="78" fill="#9fb6d1" {...st} />{[0, 1, 2, 3].map(i => <rect key={i} x="37" y={18 + i * 14} width="26" height="6" fill="#cfe9ff" />)}{eyes(50, 74)}</g>,
     crab: <g><ellipse cx="50" cy="58" rx="28" ry="18" fill="#3b6cff" {...st} /><path d="M22 50l-10-14l12 4M78 50l10-14l-12 4" fill="#3b6cff" {...st} />{eyes(50, 54)}</g>,
+    kangaroo: <g><ellipse cx="46" cy="58" rx="20" ry="16" fill="#c8864a" {...st} /><path d="M58 46q12-18 6-30l-8 12" fill="#c8864a" {...st} /><path d="M28 70q-18 8-22 22" stroke="#1b1b2f" strokeWidth="6" fill="none" /><path d="M40 72l-6 18h14M54 72l4 18h12" stroke="#1b1b2f" strokeWidth="5" fill="none" /><circle cx="70" cy="60" r="7" fill="#e33" {...st} />{eyes(60, 34)}</g>,
+    penguin: <g><ellipse cx="50" cy="58" rx="22" ry="30" fill="#222" /><ellipse cx="50" cy="62" rx="14" ry="22" fill="#fff" /><path d="M44 36l6 6l6-6z" fill="#f90" />{eyes(50, 30)}</g>,
     train: <g><rect x="8" y="30" width="84" height="40" rx="14" fill="#f5f5f5" {...st} /><rect x="16" y="38" width="60" height="12" fill="#2a74c9" /><circle cx="26" cy="74" r="6" fill="#333" /><circle cx="74" cy="74" r="6" fill="#333" />{eyes(82, 50)}</g>,
   };
   return <svg className={`wsummon pose-${pose}`} viewBox="0 0 100 100" width={size} height={size}><g className="rig">{body[kind] || body.robot}</g></svg>;
@@ -135,7 +161,7 @@ export function WarScene({ war, onPick, ctl, children }: { war: War; onPick?: (u
   const warRef = useRef(war); warRef.current = war;
   useEffect(() => {
     let raf = 0;
-    const loop = () => { const c = cv.current, b = box.current; if (c && b) { const k = Math.min(2, (b.clientWidth / W.width) * (devicePixelRatio || 1)); const w = Math.round(W.width * k), h = Math.round(W.height * k); if (c.width !== w) { c.width = w; c.height = h; } const ctx = c.getContext("2d"); if (ctx) drawProjectiles(ctx, warRef.current, k); } raf = requestAnimationFrame(loop); };
+    const loop = () => { const c = cv.current, b = box.current; if (c && b) { const k = Math.min(2, (b.clientWidth / W.width) * (devicePixelRatio || 1)); const w = Math.round(W.width * k), h = Math.round(W.height * k); if (c.width !== w) { c.width = w; c.height = h; } const ctx = c.getContext("2d", { willReadFrequently: true }); if (ctx) drawProjectiles(ctx, warRef.current, k); } raf = requestAnimationFrame(loop); };
     raf = requestAnimationFrame(loop); return () => cancelAnimationFrame(raf);
   }, []);
   const pops = useWarPops(war, lang);
@@ -235,6 +261,8 @@ export function TeamPanel() {
   const drop = (slot: number) => (e: React.DragEvent) => { e.preventDefault(); const id = e.dataTransfer.getData("text/hero"); if (id) place(slot, id); };
   let k = 0;
   const rowEls = rows.map((n, r) => { const cells = []; for (let i = 0; i < n; i++, k++) { const slot = k; const id = team.slots[slot];
+    const lockedSlot = slot >= M.slotsOpen(s);
+    if (lockedSlot) { cells.push(<div key={slot} className="slot locked" data-slot={slot}><span>🔒 {L(`第 ${SLOT_STAGES[slot]} 关解锁`, `Stage ${SLOT_STAGES[slot]}`)}</span></div>); continue; }
     cells.push(<div key={slot} className={`slot ${id ? "filled" : ""} ${pick ? "can" : ""}`} data-slot={slot} onDragOver={e => e.preventDefault()} onDrop={drop(slot)}
       onClick={() => { if (pick) { place(slot, pick); setPick(null); } else if (id && real.length > 1) place(slot, null); }}>
       {id ? <div draggable onDragStart={e => e.dataTransfer.setData("text/hero", id)} className="slot-hero"><MiniChar id={id} /><b>{hname(id, lang)}</b><small>Lv{s.heroes[id].level}</small></div> : <span>{L("空位", "Empty")}</span>}
@@ -347,10 +375,10 @@ export function SquadBossFight({ id, onExit }: { id: string; onExit: () => void 
   const wr = useRef<War | null>(null); const [, setF] = useState(0);
   const [reward, setReward] = useState<E.BossReward | null>(null); const [result, setResult] = useState<"win" | "lose" | null>(null);
   const limit = CFG.boss.timeLimit[def.kind];
-  if (!wr.current) { const rng = E.rngOf(s); const { war, heroes } = Q.makeWar(s, rng, { manualBoss: true }); war.setBoss(Q.bossSpec(s, id, heroes.length), BOSS_PHASES[id]); wr.current = war; }
+  if (!wr.current) { const rng = E.rngOf(s); const sc = BOSS_SCENE[id]; const { war, heroes } = Q.makeWar(s, rng, { manualBoss: true, scene: sc, weather: SCENE[sc].weather[0], interactive: true }); war.setBoss(Q.bossSpec(s, id, heroes.length), BOSS_PHASES[id]); wr.current = war; }
   const war = wr.current;
   useEffect(() => {
-    setPaused(true);
+    setPaused(true); if (s.gfx.music) playMusic("boss");
     let done = false;
     const t = setInterval(() => {
       if (done) return;
@@ -360,7 +388,7 @@ export function SquadBossFight({ id, onExit }: { id: string; onExit: () => void 
         done = true; const won = war.result === "win"; const b = war.boss!;
         const rw = E.bossReward(s, id, won, 1 - b.hp / b.maxHp, E.rngOf(s)); E.applyBossReward(s, id, won, rw);
         setTimeout(() => { setReward(rw); setResult(won ? "win" : "lose"); }, 900); save();
-        if (won) { sfx.victory(); fx.victory(); } else sfx.wrong();
+        if (won) { sfx.victory(); fx.victory(); if (s.gfx.music) playMusic("victory"); } else sfx.wrong();
       }
       setF(x => x + 1);
     }, W.dt * 1000);
@@ -394,7 +422,9 @@ export function SquadBossFight({ id, onExit }: { id: string; onExit: () => void 
         </div>
       </div>
       {tl && <div className={`telegraph ${tl.move.type}`}><b>{T(tl.move.name, lang)}</b><div className="tbar"><i style={{ width: progress * 100 + "%" }} /></div><span>{hint}</span></div>}
-      <WarScene war={war} ctl={war.controlled} onPick={x => { const i = heroes.indexOf(x); if (i >= 0) war.input({ switchTo: i }); }} />
+      <SceneView sceneId={war.env!.scene.id} weather={war.env!.weather} war={war} quality={s.gfx.quality} shake={s.gfx.shake} destruction={s.gfx.destruction} bossName={T(def.name, lang)}>
+        <WarScene war={war} ctl={war.controlled} onPick={x => { const i = heroes.indexOf(x); if (i >= 0) war.input({ switchTo: i }); }} />
+      </SceneView>
       <div className="squad-bar">{heroes.map((h, i) => <button key={h.uid} className={`sq ${h.uid === war.controlled ? "on" : ""} ${h.dead ? "dead" : ""}`} onClick={() => war.input({ switchTo: i })}>
         <kbd>{i + 1}</kbd><b>{hname(h.id, lang)}</b><div className="hpbar small"><i style={{ width: Math.max(0, (h.hp / h.maxHp) * 100) + "%" }} /></div><div className="enbar"><i style={{ width: h.energy + "%" }} /></div>{h.energy >= 100 && <em>ULT</em>}</button>)}</div>
       <div className="bf-controls">

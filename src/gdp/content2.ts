@@ -1,5 +1,6 @@
 // UPDATE II content: city characters, ancient civilisations, bonds, skill trees,
 // summon units and multi-phase bosses. Every entry is executed by war.ts.
+import { CITY_X, CITY_NAME_X } from "./content3";
 import type { Rarity, Grade } from "./config";
 import type { Effect, Mods, AnimStyle } from "./content";
 
@@ -17,6 +18,7 @@ export type Fx = Effect
   | { k: "supply" }
   | { k: "volley"; n: number; mult: number }
   | { k: "relocate"; dur: number }
+  | { k: "reform" } | { k: "gadget" } | { k: "salvage"; n: number } | { k: "civEnergy"; n: number } | { k: "civEcho"; scale: number } | { k: "resetAlly" } | { k: "resetTeam" }
   | { k: "randomPick" }                                             // Las Vegas: one of 4 guaranteed-value effects
   | { k: "allyBuff"; buffs: [string, number][]; dur: number }       // one random ally
   | { k: "allyShield"; pct: number; dur: number };                  // the lowest-HP ally
@@ -40,6 +42,10 @@ export const UNITS: Record<string, UnitDef> = {
   building: { id: "building", name: ["防御摩天楼", "Guard tower"], body: "building", hpPct: 0.12, atkPct: 0.2, spd: 0.6, melee: false, moveSpeed: 0, range: 900, behaviour: "static" },
   crab: { id: "crab", name: ["蓝蟹", "Blue crab"], body: "crab", hpPct: 0.06, atkPct: 0.35, spd: 1, melee: true, moveSpeed: 90, range: 60 },
   train: { id: "train", name: ["卡通列车", "Cartoon train"], body: "train", hpPct: 1, atkPct: 1.2, spd: 0, melee: true, moveSpeed: 520, range: 40, behaviour: "pass" },
+  kangaroo: { id: "kangaroo", name: ["袋鼠助手", "Kangaroo helper"], body: "kangaroo" as any, hpPct: 0.4, atkPct: 0.8, spd: 1.2, melee: true, moveSpeed: 180, range: 60 },
+  islet: { id: "islet", name: ["小岛助手", "Islet helper"], body: "nauru", hpPct: 0.3, atkPct: 0.35, spd: 1.2, melee: false, moveSpeed: 100, range: 900 },
+  penguin: { id: "penguin", name: ["企鹅助手", "Penguin helper"], body: "penguin" as any, hpPct: 0.3, atkPct: 0.5, spd: 1.3, melee: true, moveSpeed: 160, range: 60 },
+  crabAlly: { id: "crabAlly", name: ["蓝蟹助手", "Blue-crab helper"], body: "crab", hpPct: 0.2, atkPct: 0.45, spd: 1.2, melee: true, moveSpeed: 120, range: 60 },
   car: { id: "car", name: ["卡通汽车", "Cartoon car"], body: "train", hpPct: 0.4, atkPct: 0.7, spd: 0, melee: true, moveSpeed: 340, range: 40, behaviour: "pass" },
 };
 
@@ -240,7 +246,7 @@ export const TEMPLATES: Record<string, Route> = {
 };
 export const BUILD_TEMPLATES: Record<string, [string, string]> = {
   economy: ["economy", "summoner"], sustain: ["sustain", "guardian"], skill: ["barrage", "control"], counter: ["guardian", "evasion"], combo: ["barrage", "crit"],
-  dodge: ["evasion", "crit"], tank: ["guardian", "sustain"], control: ["control", "guardian"], crit: ["crit", "barrage"], speed: ["barrage", "summoner"], scaling: ["crit", "economy"],
+  dodge: ["evasion", "crit"], tank: ["guardian", "sustain"], summoner: ["summoner", "barrage"], control: ["control", "guardian"], crit: ["crit", "barrage"], speed: ["barrage", "summoner"], scaling: ["crit", "economy"],
 };
 
 // ---------------- special city characters ----------------
@@ -249,6 +255,7 @@ export interface CityCharDef { id: string; rarity: Rarity; title: [string, strin
   passive: { name: [string, string]; desc: [string, string]; mods?: Mods; flag?: string };
   active: { name: [string, string]; desc: [string, string]; cd: number; fx: Fx[] }; ult: { name: [string, string]; desc: [string, string]; fx: Fx[] }; anim: AnimStyle; boss?: string }
 export const CITY_CHARS: CityCharDef[] = [
+  ...(CITY_X as CityCharDef[]),
   { id: "C_SHA", rarity: "LR", title: ["东方金融城", "Finance City of the East"], role: ["金融护盾 · 贸易 · 摩天楼连击", "Finance shields · trade · tower combos"], build: "tank", emblem: "original", color: "#ff6b9a", glyph: "沪", boss: "shanghai",
     hp: 170, def: 9, extra: { combo: 0.1 }, grade: { atk: "A", hp: "S", def: "A", spd: "B" },
     passive: { name: ["国际金融中心", "Global Finance Centre"], desc: ["击杀收益的 5% 转化为全队护盾。", "5% of kill loot becomes team shields."], flag: "lootShield" },
@@ -390,12 +397,15 @@ export const CIVS: CivDef[] = [
 
 // ---------------- bonds (fictional game mechanics, not real-world alliances) ----------------
 export interface BondDef { id: string; name: [string, string]; desc: [string, string]; need: [string, string] }
-export const MICROSTATES = ["NRU", "TUV", "LIE", "VAT", "MDV", "KIR", "DMA", "C_MCO", "C_VAT", "C_MFM", "SMR", "MCO"];
-export const MEDITERRANEAN = ["ITA", "C_VCE", "C_MCO", "C_IST", "C_VAT", "VAT"];
-export const SILK_ROAD = ["CHN", "C_IST", "MNG", "C_SHA", "HAN", "TANG", "KHW", "SAS", "ABB"];
-export const INDUSTRIAL = ["JPN", "CHN", "USA", "C_SHA", "C_TYO"];
-export const FINANCE = ["USA", "CHE", "SGP", "LUX", "LIE", "C_NYC", "C_HKG", "C_SHA", "C_DXB"];
-export const ISLANDS = ["NRU", "TUV", "DMA", "KIR", "MDV", "ISL", "JPN", "SGP", "C_HKG", "C_MFM", "C_REK"];
+export const MICROSTATES = ["NRU", "TUV", "LIE", "VAT", "MDV", "KIR", "DMA", "C_MCO", "C_VAT", "C_MFM", "SMR", "MCO", "PLW", "MHL", "STP"];
+export const MEDITERRANEAN = ["ITA", "C_VCE", "C_MCO", "C_IST", "C_VAT", "VAT", "ESP", "FRA", "TUR", "EGY", "SMR", "C_ATH", "C_ROM", "C_CAI"];
+export const SILK_ROAD = ["CHN", "C_IST", "MNG", "C_SHA", "HAN", "TANG", "KHW", "SAS", "ABB", "TUR", "C_BJS", "IND"];
+export const INDUSTRIAL = ["JPN", "CHN", "USA", "C_SHA", "C_TYO", "DEU", "KOR", "C_SZX", "C_DTW", "C_SAO"];
+export const FINANCE = ["USA", "CHE", "SGP", "LUX", "LIE", "C_NYC", "C_HKG", "C_SHA", "C_DXB", "GBR"];
+export const ISLANDS = ["NRU", "TUV", "DMA", "KIR", "MDV", "ISL", "JPN", "SGP", "C_HKG", "C_MFM", "C_REK", "PLW", "MHL", "STP", "IDN", "GBR"];
+export const PACIFIC = ["NRU", "TUV", "KIR", "PLW", "MHL", "AUS", "IDN"];
+export const RAIL = ["C_TYO", "C_SHA", "CHN", "JPN", "C_BOM"];
+export const REVIVAL = ["C_DTW", "DEU", "C_SAO", "USA", "C_SZX"];
 export const BONDS: BondDef[] = [
   { id: "micro", name: ["微型国家联盟", "Microstate League"], need: ["2 名微型国家/城市", "2 microstates"], desc: ["任一微型角色闪避成功后，其他微型角色立即协同射击。", "When a microstate dodges, the other microstates fire a coordinated shot."] },
   { id: "med", name: ["地中海联盟", "Mediterranean League"], need: ["2 名地中海角色", "2 Mediterranean characters"], desc: ["他们 30% 的远程攻击变为回旋弹，飞回时再命中一次。", "30% of their ranged shots become boomerangs that hit again on return."] },
@@ -405,6 +415,10 @@ export const BONDS: BondDef[] = [
   { id: "island", name: ["海岛联盟", "Island League"], need: ["2 名海岛角色", "2 island characters"], desc: ["敌方近战需要额外接近 40 像素才能出手，且移动速度 −15%。", "Enemy melee must close an extra 40 px to attack and moves 15% slower."] },
   { id: "rome", name: ["古今罗马", "Rome Then and Now"], need: ["意大利 + 罗马帝国", "Italy + Roman Empire"], desc: ["每 18 秒意大利与军团联合冲锋（600%）。", "Every 18 s Italy and a legion charge together (600%)."] },
   { id: "hantang", name: ["汉唐盛世", "Han–Tang Heritage"], need: ["中国 + 大汉或大唐", "China + Han or Tang"], desc: ["每 20 秒历史传承齐射（12 发），全队控制抗性 +20%。", "Every 20 s a 12-shot heritage volley; team +20% stun resist."] },
+  { id: "pacific", name: ["太平洋海岛联盟", "Pacific Island League"], need: ["2 名太平洋角色", "2 Pacific characters"], desc: ["每 20 秒每名太平洋角色召唤一个迷你小岛助手（10 秒）。", "Every 20 s each Pacific character summons a mini-islet helper (10 s)."] },
+  { id: "landmarks", name: ["地标联盟", "Landmark League"], need: ["3 名装备了不同核心地标的角色", "3 characters with different core landmarks"], desc: ["每 20 秒发动联合建筑技能：对全体敌人造成 400% 伤害。", "Every 20 s a joint building skill deals 400% to all enemies."] },
+  { id: "rail", name: ["高速交通联盟", "High-Speed Transit League"], need: ["2 名轨道角色或装备高铁的角色", "2 rail characters or HSR-equipped characters"], desc: ["每 15 秒快速换阵：生命最低的前排与生命最高的后排互换，全队 2 秒闪避 +25%。", "Every 15 s a quick re-form: the weakest front-liner swaps with the healthiest back-liner; team +25% dodge for 2 s."] },
+  { id: "revival", name: ["城市复兴", "Urban Revival"], need: ["2 名工业复兴角色", "2 industrial-revival characters"], desc: ["击败机械类敌人（汽车、机器、写字楼、集装箱、服务器）时回收为友方机械臂（8 秒）。", "Defeated machine enemies (cars, machines, buildings, containers, servers) are recycled into friendly robot arms (8 s)."] },
 ];
 
 // ---------------- formations ----------------
@@ -469,6 +483,53 @@ export const BOSS_PHASES: Record<string, Phase[]> = {
 };
 
 export const CITY_NAME: Record<string, [string, string]> = {
+  ...CITY_NAME_X,
   C_SHA: ["上海", "Shanghai"], C_TYO: ["东京", "Tokyo"], C_NYC: ["纽约", "New York"], C_HKG: ["香港", "Hong Kong"], C_DXB: ["迪拜", "Dubai"], C_LAS: ["拉斯维加斯", "Las Vegas"],
   C_VCE: ["威尼斯", "Venice"], C_VAT: ["梵蒂冈城", "Vatican City"], C_MFM: ["澳门", "Macau"], C_REK: ["雷克雅未克", "Reykjavík"], C_MCO: ["摩纳哥", "Monaco"], C_IST: ["伊斯坦布尔", "Istanbul"],
 };
+Object.assign(BOSS_PHASES, {
+  beijing: [
+    { at: 1, name: ["中轴线", "Central Axis"], mech: "none", moves: [{ type: "jab", name: ["胡同拳", "Hutong jab"], mult: 1 }, { type: "slam", name: ["中轴冲击", "Axis Impact"], mult: 3 }] },
+    { at: 0.6, name: ["城墙防御", "City-Wall Defence"], mech: "hitShield", moves: [{ type: "channel", name: ["万里防线", "Ten-Thousand-Li Line"], mult: 3.4 }, { type: "barrage", name: ["箭楼齐射", "Archery Towers"], mult: 0.6, hits: 5 }] },
+    { at: 0.3, name: ["京城风暴", "Capital Storm"], mech: "adds", moves: [{ type: "volley", name: ["琉璃瓦弹幕", "Glazed-Tile Barrage"], mult: 0.6, hits: 7 }, { type: "slam", name: ["中轴冲击", "Axis Impact"], mult: 3.2 }] },
+  ],
+  shenzhen: [
+    { at: 1, name: ["原型机", "Prototypes"], mech: "none", moves: [{ type: "jab", name: ["无人机", "Drone"], mult: 0.9 }, { type: "barrage", name: ["流水线", "Assembly Line"], mult: 0.6, hits: 5 }] },
+    { at: 0.5, name: ["全面自动化", "Full Automation"], mech: "adds", moves: [{ type: "volley", name: ["无人机群", "Drone Swarm"], mult: 0.55, hits: 8 }, { type: "channel", name: ["系统更新", "System Update"], mult: 3.6 }] },
+  ],
+  chongqing: [
+    { at: 1, name: ["正常城市攻击", "Street Brawl"], mech: "none", moves: [{ type: "jab", name: ["火锅勺", "Hotpot ladle"], mult: 1 }, { type: "slam", name: ["轻轨穿楼", "Train Through a Building"], mult: 2.8 }] },
+    { at: 0.66, name: ["多层战斗平台", "Stacked Platforms"], mech: "lanes", moves: [{ type: "lanes", name: ["楼层坍落", "Floor Drop"], mult: 3 }, { type: "jab", name: ["火锅勺", "Hotpot ladle"], mult: 1 }] },
+    { at: 0.33, name: ["改变地形高度", "Terrain Shift"], mech: "random", moves: [{ type: "lanes", name: ["8D 弹道", "8D Trajectory"], mult: 3.2 }, { type: "volley", name: ["辣椒雨", "Chili Rain"], mult: 0.55, hits: 7 }, { type: "slam", name: ["山城冲击", "Mountain-City Slam"], mult: 3 }] },
+  ],
+  paris: [
+    { at: 1, name: ["香榭丽舍", "Champs-Élysées"], mech: "none", moves: [{ type: "jab", name: ["法棍", "Baguette"], mult: 1 }, { type: "slam", name: ["铁塔光束", "Tower Beam"], mult: 3.4 }] },
+    { at: 0.5, name: ["光之城", "City of Light"], mech: "barrage", moves: [{ type: "volley", name: ["灯光秀", "Light Show"], mult: 0.6, hits: 7 }, { type: "channel", name: ["凯旋门", "Arc de Triomphe"], mult: 3.8 }] },
+  ],
+  london: [
+    { at: 1, name: ["雾都", "The Fog"], mech: "none", moves: [{ type: "jab", name: ["雨伞", "Umbrella"], mult: 1 }, { type: "barrage", name: ["双层巴士", "Double-Decker"], mult: 0.7, hits: 4 }] },
+    { at: 0.5, name: ["大本钟", "Big Ben"], mech: "hitShield", moves: [{ type: "channel", name: ["整点报时", "On the Hour"], mult: 3.6 }, { type: "slam", name: ["伦敦眼", "London Eye"], mult: 3 }] },
+  ],
+  cairo: [
+    { at: 1, name: ["沙漠", "Desert"], mech: "none", moves: [{ type: "jab", name: ["莎草纸", "Papyrus"], mult: 1 }, { type: "slam", name: ["方尖碑", "Obelisk"], mult: 3 }] },
+    { at: 0.5, name: ["沙漠屏障", "Desert Barrier"], mech: "zone", moves: [{ type: "barrage", name: ["沙暴", "Sandstorm"], mult: 0.6, hits: 5 }, { type: "channel", name: ["法老之怒", "Pharaoh's Wrath"], mult: 3.8 }] },
+  ],
+  istanbul: [
+    { at: 1, name: ["欧洲岸", "European Shore"], mech: "none", moves: [{ type: "jab", name: ["渡轮", "Ferry"], mult: 1 }, { type: "slam", name: ["加拉塔塔", "Galata Tower"], mult: 3 }] },
+    { at: 0.5, name: ["亚洲岸", "Asian Shore"], mech: "lanes", moves: [{ type: "lanes", name: ["海峡急流", "Strait Current"], mult: 3 }, { type: "volley", name: ["大巴扎", "Grand Bazaar"], mult: 0.55, hits: 7 }] },
+  ],
+  california: [
+    { at: 1, name: ["硅谷", "Silicon Valley"], mech: "none", moves: [{ type: "jab", name: ["芯片", "Chip"], mult: 1 }, { type: "barrage", name: ["好莱坞", "Hollywood"], mult: 0.7, hits: 4 }] },
+    { at: 0.6, name: ["淘金热", "Gold Rush"], mech: "adds", moves: [{ type: "volley", name: ["金块雨", "Nugget Rain"], mult: 0.55, hits: 7 }, { type: "slam", name: ["冲浪", "Surf's Up"], mult: 3 }] },
+    { at: 0.3, name: ["大地震", "The Big One"], mech: "random", moves: [{ type: "channel", name: ["板块运动", "Plate Shift"], mult: 4 }, { type: "lanes", name: ["断层线", "Fault Line"], mult: 3 }] },
+  ],
+  hokkaido: [
+    { at: 1, name: ["雪原", "Snowfield"], mech: "none", moves: [{ type: "jab", name: ["雪球", "Snowball"], mult: 1 }, { type: "barrage", name: ["暴雪", "Blizzard"], mult: 0.6, hits: 5 }] },
+    { at: 0.5, name: ["流冰", "Drift Ice"], mech: "hitShield", moves: [{ type: "channel", name: ["冰雕", "Ice Sculpture"], mult: 3.6 }, { type: "lanes", name: ["流冰冲击", "Drift-Ice Ram"], mult: 3 }] },
+  ],
+  guangdong: [
+    { at: 1, name: ["世界工厂", "Workshop of the World"], mech: "none", moves: [{ type: "jab", name: ["早茶点心", "Dim sum"], mult: 1 }, { type: "barrage", name: ["流水线", "Assembly Line"], mult: 0.6, hits: 5 }] },
+    { at: 0.6, name: ["珠江口", "Pearl River Delta"], mech: "adds", moves: [{ type: "volley", name: ["集装箱雨", "Container Rain"], mult: 0.55, hits: 7 }, { type: "slam", name: ["港珠澳大桥", "Bridge Slam"], mult: 3 }] },
+    { at: 0.3, name: ["台风", "Typhoon"], mech: "barrage", moves: [{ type: "channel", name: ["台风眼", "Eye of the Storm"], mult: 4 }, { type: "barrage", name: ["暴雨", "Downpour"], mult: 0.6, hits: 6 }] },
+  ],
+});

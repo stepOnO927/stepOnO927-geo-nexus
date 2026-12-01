@@ -5,7 +5,13 @@ import { CFG, stageScale } from "./config";
 import { finalize, type ModMap } from "./combat";
 import { HERO, CITY, CIV, GEAR, BOSS, heroMods, playerFighter, monsterFor, bossFighter, killReward, grant, advanceWave, cityIncome, autoInvest, rngOf, power, type Save, type TeamCfg, type WorldData } from "./engine";
 import { MONSTERS } from "./content";
-import { SIGNATURE, TEMPLATES, BUILD_TEMPLATES, FORMATIONS, BOSS_PHASES, MICROSTATES, MEDITERRANEAN, SILK_ROAD, INDUSTRIAL, FINANCE, ISLANDS, type Route, type TreeNode, type Fx } from "./content2";
+import { SIGNATURE, TEMPLATES, BUILD_TEMPLATES, FORMATIONS, BOSS_PHASES, MICROSTATES, MEDITERRANEAN, SILK_ROAD, INDUSTRIAL, FINANCE, ISLANDS, PACIFIC, RAIL, REVIVAL, type Route, type TreeNode, type Fx } from "./content2";
+import { WEAPON_BULLET_X, CONTINENT_X } from "./content3";
+import { SCENE, sceneForStage, weatherFor, BOSS_SCENE, type Weather } from "./stages";
+import { Env } from "./env";
+import { TECH_BY } from "./metadata";
+import { slotsOpen, busyHeroes, setsOf } from "./meta";
+import { currentEvent } from "./engine";
 import { War, W, laneOf, type Spec, type Bullet, type CivRt, type Unit } from "./war";
 import type { Rng } from "../core/rng";
 
@@ -35,15 +41,15 @@ export function econAttrs(id: string) {
 }
 
 // ---------------- metadata ----------------
-export const CONTINENT: Record<string, string> = {
+export const CONTINENT: Record<string, string> = { ...CONTINENT_X,
   NRU: "OC", TUV: "OC", KIR: "OC", DMA: "NA", MDV: "AS", NOR: "EU", MNG: "AS", CHL: "SA", NLD: "EU", CAN: "NA", ITA: "EU", CHE: "EU", ISL: "EU", BRA: "SA",
   JPN: "AS", USA: "NA", CHN: "AS", LUX: "EU", VAT: "EU", SGP: "AS", LIE: "EU",
   C_SHA: "AS", C_TYO: "AS", C_NYC: "NA", C_HKG: "AS", C_DXB: "AS", C_LAS: "NA", C_VCE: "EU", C_VAT: "EU", C_MFM: "AS", C_REK: "EU", C_MCO: "EU", C_IST: "EU",
 };
-const WEAPON_BULLET: Record<string, Bullet> = { calculator: "digits", stamp: "stamp", hsrsword: "slash", watch: "delayed", boomerang: "boomerang", gavel: "shock", dish: "beam", globe: "roll", pizza: "frisbee", compass: "pierce", piggy: "giant", cheese: "stamp" };
+const WEAPON_BULLET: Record<string, Bullet> = { ...(WEAPON_BULLET_X as Record<string, Bullet>), calculator: "digits", stamp: "stamp", hsrsword: "slash", watch: "delayed", boomerang: "boomerang", gavel: "shock", dish: "beam", globe: "roll", pizza: "frisbee", compass: "pierce", piggy: "giant", cheese: "stamp" };
 export const isCity = (id: string) => id.startsWith("C_");
 /** Image code for an emblem: real flags for countries and HK/MO/MC/VA; city emblems are original game art. */
-export function flagCode(id: string): string { if (isCity(id)) { const c = CITY[id]; return c.emblem === "flag" ? c.flag! : "city:" + id; } return id; }
+export function flagCode(id: string): string { if (id.startsWith("X_")) return "city:" + id; if (isCity(id)) { const c = CITY[id]; return c.emblem === "flag" ? c.flag! : "city:" + id; } return id; }
 
 // ---------------- skill trees ----------------
 export function routesFor(id: string): Route[] {
@@ -81,19 +87,30 @@ export function heroSpec(s: Save, id: string): Spec {
   const l = s.equip[id] || { plaza: [] };
   for (const uid of [l.core, l.weapon, l.defense, ...l.plaza]) { const g = s.gear.find(x => x.uid === uid); if (!g) continue; for (const [k, v] of Object.entries(GEAR[g.id].main)) gearMods[k] = (gearMods[k] || 0) + (v || 0); }
   const wId = s.gear.find(x => x.uid === l.weapon)?.id;
+  const gearIds: string[] = [];
+  for (const uid of [l.core, l.weapon, l.defense, ...l.plaza]) { const gg = s.gear.find(x => x.uid === uid); if (!gg) continue; gearIds.push(gg.id); const sp = GEAR[gg.id].special; if (sp?.flag) flags.push(sp.flag); }
+  if (gearIds.includes("eiffel")) flags.push("comboBonus");
+  for (const t of s.tech || []) { const f = TECH_BY[t]?.flag; if (f) flags.push(f); }
+  const ev = currentEvent(); if (ev.flag) flags.push(ev.flag);
+  if (ev.flag === "eventSummit" && MICROSTATES.includes(id)) mods.atkPct = (mods.atkPct || 0) + 0.2;
+  flags.push(...setsOf(s, id));
+  if (gearIds.includes("vegas")) flags.push("random");
+  if (gearIds.includes("error404")) flags.push("random404");
+  if (id === "C_DTW") mods.atkPct = (mods.atkPct || 0) + Math.min(0.3, 0.003 * s.cities.reduce((a, c) => a + Object.values(c.d).reduce((x: number, y: any) => x + (+y || 0), 0), 0));
   void base;
   return {
     id, kind: isCity(id) ? "city" : "hero", side: "P", name: [def.id, def.id],
     base: { atk: pf.base.atk * ea.atkMult, hp: pf.base.hp, def: pf.base.def, spd: ea.spd * (pf.base.spd / Math.max(0.3, def.base.spd || 1)) },
     mods, quality: ea.Q, melee: false, range: 900, moveSpeed: 0, bullet: (wId && WEAPON_BULLET[wId]) || "flag", flag: flagCode(id),
     triggers: pf.triggers, flags, active: { cd: def.active.cd || 12, fx: def.active.fx as Fx[] }, ult: { fx: def.ult.fx as Fx[] }, addFx,
-    surviveOnce: pf.surviveOnce || undefined, firstLethalReduce: pf.firstLethalReduce || undefined, gearMods, continent: CONTINENT[id],
+    surviveOnce: pf.surviveOnce || undefined, firstLethalReduce: pf.firstLethalReduce || undefined, gearMods, continent: CONTINENT[id], gearIds,
   };
 }
 const n404 = (flags: string[]) => flags.includes("critRhythm");
 
-export function teamIds(s: Save, team: TeamCfg = s.team): (string | null)[] { return team.slots.map(id => (id && s.heroes[id] ? id : null)); }
-export function bondsOf(ids: string[], civ: string | null): Set<string> {
+/** Squad slots open gradually with stage progress (spec: start with one character, end with five). */
+export function teamIds(s: Save, team: TeamCfg = s.team): (string | null)[] { const open = slotsOpen(s); const busy = busyHeroes(s); let k = 0; return team.slots.map(id => (id && s.heroes[id] && !busy.has(id) && k++ < open ? id : null)); }
+export function bondsOf(ids: string[], civ: string | null, s?: Save): Set<string> {
   const has = (list: string[]) => ids.filter(i => list.includes(i)).length;
   const b = new Set<string>();
   if (has(MICROSTATES) >= 2) b.add("micro");
@@ -104,38 +121,51 @@ export function bondsOf(ids: string[], civ: string | null): Set<string> {
   if (has(ISLANDS) >= 2) b.add("island");
   if (ids.includes("ITA") && civ === "ROM") b.add("rome");
   if (ids.includes("CHN") && (civ === "HAN" || civ === "TANG")) b.add("hantang");
+  if (has(PACIFIC) >= 2) b.add("pacific");
+  if (has(REVIVAL) >= 2) b.add("revival");
+  const gearOf = (id: string, slot: "core" | "weapon" | "defense") => s ? s.gear.find(g => g.uid === s.equip[id]?.[slot])?.id : undefined;
+  const hsr = (id: string) => !!s && [s.equip[id]?.core, s.equip[id]?.defense, ...(s.equip[id]?.plaza || [])].some(u => s.gear.find(g => g.uid === u)?.id === "hsr");
+  if (ids.filter(i => RAIL.includes(i) || hsr(i)).length >= 2) b.add("rail");
+  if (s && new Set(ids.map(i => gearOf(i, "core")).filter(Boolean)).size >= 3) b.add("landmarks");
   return b;
 }
 export function civRt(s: Save, civ: string | null): CivRt | null { if (!civ || !s.civs[civ]) return null; return { def: CIV[civ], awakened: s.civs[civ].awakened, energy: 30, timers: {} }; }
 export function rowsOf(formation: string) { return (FORMATIONS.find(f => f.id === formation) || FORMATIONS[0]).rows; }
 
-export function makeWar(s: Save, rng: Rng, opts: { team?: TeamCfg; manualBoss?: boolean } = {}): { war: War; heroes: Unit[] } {
+export function makeWar(s: Save, rng: Rng, opts: { team?: TeamCfg; manualBoss?: boolean; scene?: string | null; weather?: Weather; interactive?: boolean } = {}): { war: War; heroes: Unit[] } {
   const team = opts.team || s.team; const ids = teamIds(s, team);
   const real = ids.filter(Boolean) as string[];
-  const war = new War(rng, { tactics: s.tactics, bonds: bondsOf(real, team.civ), civ: civRt(s, team.civ), manualBoss: opts.manualBoss });
+  const scene = opts.scene ?? sceneForStage(s.stage).id;
+  const env = scene ? new Env(scene, opts.weather ?? weatherFor(SCENE[scene], s.stage, s.wave), !!opts.interactive) : null;
+  const war = new War(rng, { tactics: s.tactics, bonds: bondsOf(real, team.civ, s), civ: civRt(s, team.civ), manualBoss: opts.manualBoss, env });
   const heroes = war.placeTeam(ids.map(id => (id ? heroSpec(s, id) : null)), rowsOf(team.formation));
   for (const u of heroes) for (const f of u.addFx || []) if (f.on === "start") war.run(u, f.fx);
   for (const u of heroes) war.fireTriggers(u, "battleStart");
+  for (const u of heroes) if (u.flagSet.has("random")) war.randomBuff(u);
+  if (currentEvent().flag === "eventMeeting") for (const u of heroes) if (MICROSTATES.includes(u.id)) { u.activeReady = 0; war.castActive(u); }
+  if (env && env.scene.cat === "history" && heroes.some(u => u.flagSet.has("techHeritage"))) for (const u of heroes) u.mods.atkPct = (u.mods.atkPct || 0) + 0.1;
   war.controlled = heroes[0]?.uid || 0;
   return { war, heroes };
 }
 
 // ---------------- enemies ----------------
 const MELEE_SHAPES = new Set(["car", "cart", "building", "bear", "wall", "slime", "bubble", "machine"]);
-export function monsterSpec(stage: number, idx: number, elite: boolean, rng: Rng, teamSize: number): Spec {
+export function monsterSpec(stage: number, idx: number, elite: boolean, rng: Rng, teamSize: number, forceId?: string): Spec {
   const r1 = rng(); const region = Math.floor((stage - 1) / 10);
-  const pool = MONSTERS.slice(0, Math.min(MONSTERS.length, 5 + region * 2)); const m = pool[Math.floor(r1 * pool.length)];
+  const pool = MONSTERS.slice(0, Math.min(MONSTERS.length, 5 + region * 2)); const m = (forceId && MONSTERS.find(x => x.id === forceId)) || pool[Math.floor(r1 * pool.length)];
   const f = monsterFor(stage, idx, elite, () => r1);
   const melee = MELEE_SHAPES.has(m.shape);
-  const hpMul = 1 + CFG.team.monsterHpPerHero * (teamSize - 1);
+  const ev = currentEvent().flag;
+  const hpMul = (1 + CFG.team.monsterHpPerHero * (teamSize - 1)) * (elite && ev === "eventGiants" ? 1.3 : 1);
   return { id: m.id, kind: "monster", side: "E", name: elite ? [`精英·${m.name[0]}`, `Elite ${m.name[1]}`] : m.name, base: { ...f.base, hp: f.base.hp * hpMul }, mods: f.mods, quality: 60 + stage * 0.8,
-    melee, range: melee ? 60 : 900, moveSpeed: 70 * m.spd, bullet: "coin", flag: "", trait: m.trait, elite, monShape: m.shape, monColor: m.color };
+    melee, range: melee ? 60 : 900, moveSpeed: 70 * m.spd * (melee && ev === "eventJam" ? 0.7 : 1), bullet: "coin", flag: "", trait: m.trait, elite, monShape: m.shape, monColor: m.color };
 }
 export function waveSpecs(s: Save, rng: Rng, teamSize: number): { specs: Spec[]; elite: boolean } {
   const elite = s.wave >= CFG.stage.eliteWave;
   const base = elite ? 1 : 1 + Math.floor(rng() * Math.min(CFG.stage.maxMonstersPerWave, 1 + Math.floor(s.stage / 4)));
   const n = Math.min(6, base + Math.floor(CFG.team.extraMonstersPerHero * (teamSize - 1) * (elite ? 0 : 1)));
-  return { specs: Array.from({ length: n }, (_, i) => monsterSpec(s.stage, i, elite, rng, elite ? 1 + (teamSize - 1) * 0.8 : teamSize)), elite };
+  const malls = currentEvent().flag === "eventMalls" && !elite && rng() < 0.35;
+  return { specs: Array.from({ length: n }, (_, i) => monsterSpec(s.stage, i, elite, rng, elite ? 1 + (teamSize - 1) * 0.8 : teamSize, malls && i === 0 ? "mallmon" : undefined)), elite };
 }
 export function bossSpec(s: Save, id: string, teamSize: number): Spec {
   const f = bossFighter(s, id); const b = BOSS[id];
@@ -200,7 +230,7 @@ export function simulateWar(s: Save, seconds: number, opts: { invest?: boolean; 
 }
 /** Boss fight with the squad. `bot` plays the controlled unit (tests); otherwise AI only. */
 export function runBossWar(s: Save, id: string, rng: Rng, bot: "skilled" | "afk" | "ai" = "ai", limit = CFG.boss.timeLimit[BOSS[id].kind]) {
-  const { war, heroes } = makeWar(s, rng, { manualBoss: bot !== "ai" });
+  const sc = BOSS_SCENE[id]; const { war, heroes } = makeWar(s, rng, { manualBoss: bot !== "ai", scene: sc, weather: SCENE[sc].weather[0] });
   war.setBoss(bossSpec(s, id, heroes.length), BOSS_PHASES[id]);
   let t = 0; const dt = CFG.team.simDt; let lastTele = -1;
   while (!war.result && t < limit) {

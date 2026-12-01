@@ -8,6 +8,9 @@ import { fx } from "../../core/fx";
 import { CountryChar, FlagFace } from "./Char";
 import { useGame, fmtNum, fmtMoney, hname } from "./GdpApp";
 import { Hero, TreeSection } from "./War";
+import * as M from "../meta";
+import { CityView, TradeMap } from "./Meta";
+import { SETS } from "../metadata";
 import * as Q from "../squad";
 import { CITY_CHARS } from "../content2";
 
@@ -89,7 +92,7 @@ export function RosterPanel() {
 }
 
 // ---------------- gear ----------------
-const SLOT_NAME: Record<string, [string, string]> = { core: ["地标核心", "Landmark core"], weapon: ["武器", "Weapon"], defense: ["防御设施", "Defense facility"], plaza: ["商业广场", "Commerce plaza"] };
+const SLOT_NAME: Record<string, [string, string]> = { core: ["地标核心", "Landmark core"], weapon: ["武器", "Weapon"], defense: ["防御设施", "Defense facility"], plaza: ["商业广场", "Commerce plaza"], special: ["特殊设施", "Special facility"], acc1: ["饰品 1", "Accessory 1"], acc2: ["饰品 2", "Accessory 2"] };
 const CAT_NAME: Record<string, [string, string]> = { core: ["地标核心", "Landmark"], plaza: ["商业广场", "Plaza"], transport: ["交通设施", "Transport"], heritage: ["历史遗迹", "Heritage"], industry: ["工业设施", "Industry"], finance: ["金融建筑", "Finance"], special: ["特殊设施", "Special"], weapon: ["武器", "Weapon"] };
 const GEAR_ICON: Record<string, string> = { core: "🗼", plaza: "🏪", transport: "🚄", heritage: "🏛️", industry: "🏭", finance: "🏦", special: "✨", weapon: "🗡️" };
 export function GearCard({ g, onClick, sel, small }: { g: E.GearInst; onClick?: () => void; sel?: boolean; small?: boolean }) {
@@ -103,17 +106,23 @@ export function GearPanel() {
   const [filter, setFilter] = useState<string>("all");
   const [fuseSel, setFuseSel] = useState<string[]>([]);
   const [fuseMode, setFuseMode] = useState(false);
-  const eq = E.equippedUids(s); const l = s.equip[s.leader] || { plaza: [] };
+  const [who, setWho] = useState(s.team.slots.find(Boolean) || s.leader);
+  const [keep, setKeep] = useState<number | null>(null); const [inh, setInh] = useState<string | null>(null);
+  const eq = E.equippedUids(s); const l = s.equip[who] || { plaza: [] };
   const g = s.gear.find(x => x.uid === sel); const d = g && E.GEAR[g.id];
-  const { econ } = E.heroMods(s, s.leader);
+  const { econ } = E.heroMods(s, who);
   const list = s.gear.filter(x => filter === "all" || E.slotOf(x.id) === filter).sort((a, b) => RARITIES.indexOf(E.GEAR[b.id].rarity) - RARITIES.indexOf(E.GEAR[a.id].rarity) || b.lvl - a.lvl);
-  const slots: [string, string | undefined][] = [["core", l.core], ["weapon", l.weapon], ["defense", l.defense], ...Array.from({ length: E.plazaSlots(s, s.leader) }, (_, i) => ["plaza", l.plaza[i]] as [string, string | undefined])];
+  const slots: [string, string | undefined][] = [["core", l.core], ["weapon", l.weapon], ["defense", l.defense], ...Array.from({ length: E.plazaSlots(s, who) }, (_, i) => ["plaza", l.plaza[i]] as [string, string | undefined]),
+    ...(M.specialSlotOpen(s) ? [["special", l.special]] as [string, string | undefined][] : []), ...Array.from({ length: M.accSlotsOpen(s, who) }, (_, i) => [i ? "acc2" : "acc1", i ? l.acc2 : l.acc1] as [string, string | undefined])];
+  const sets = M.setsOf(s, who);
   const cost = g ? E.enhanceCost(s, g) : null;
   return (
     <div className="panel two">
       <div>
-        <h3>{L("出战角色装备", "Leader loadout")} — {hname(s.leader, lang)}</h3>
+        <h3>{L("角色装备", "Loadout")} — <select value={who} onChange={e => setWho(e.target.value)}>{Object.keys(s.heroes).map(id => <option key={id} value={id}>{hname(id, lang)}{s.team.slots.includes(id) ? " ★" : ""}</option>)}</select></h3>
+        {sets.length > 0 && <p className="tag">{L("套装生效：", "Set bonus: ")}{SETS.filter(x => sets.includes(x.flag)).map(x => `${T(x.name, lang)}（${T(x.desc, lang)}）`).join("；")}</p>}
         <div className="slots">{slots.map(([slot, uid], i) => { const gi = s.gear.find(x => x.uid === uid); return <div key={i} className="slot"><small>{T(SLOT_NAME[slot], lang)}</small>{gi ? <GearCard g={gi} small onClick={() => setSel(gi.uid)} sel={sel === gi.uid} /> : <div className="empty">—</div>}</div>; })}</div>
+        <p className="dim small">{L("特殊设施槽由科技“先进建筑”解锁；饰品槽在角色 Lv50/100 解锁，饰品按 50% 生效。套装：同一套装 3 件生效。", "Special slot: Advanced Architecture tech. Accessory slots at Lv50/100 (50% effect). Sets activate at 3 pieces.")} </p>
         <p className="dim small">{L(`商业广场可装备多件（含同名），同名第 n 件效果 ×${CFG.gear.plazaStackDecay}^(n−1)。广场槽位在 Lv${CFG.gear.plazaSlotsAtLevel.join("/")} 解锁。`, `Plazas stack (even duplicates); the n-th copy counts ×${CFG.gear.plazaStackDecay}^(n−1). Slots unlock at Lv${CFG.gear.plazaSlotsAtLevel.join("/")}.`)}</p>
         <div className="row"><h3>{L("仓库", "Inventory")} ({s.gear.length})</h3>
           {["all", "core", "weapon", "defense", "plaza"].map(f => <button key={f} className={`gbtn small ${filter === f ? "on" : ""}`} onClick={() => setFilter(f)}>{f === "all" ? L("全部", "All") : T(SLOT_NAME[f], lang)}</button>)}
@@ -132,10 +141,20 @@ export function GearPanel() {
           {g.subs.length > 0 && <><h4>{L("随机副属性", "Random substats")}</h4><ul className="statlist">{g.subs.map(([k, v], i) => <li key={i}>{T(STAT_LABEL[k] || [k, k], lang)} <b>+{fmtStat(k, v)}</b></li>)}</ul></>}
           {d.special && <p className="special"><b>{T(d.special.name, lang)}</b> — {T(d.special.desc, lang)}</p>}
           <div className="row">
-            {!eq.has(g.uid) ? <button className="gbtn primary" onClick={() => { E.equip(s, s.leader, g.uid); sfx.click(); bump(); }}>{L("装备", "Equip")}</button> : <button className="gbtn" onClick={() => { E.unequip(s, s.leader, g.uid); bump(); }}>{L("卸下", "Unequip")}</button>}
+            {!eq.has(g.uid) ? <button className="gbtn primary" onClick={() => { E.equip(s, who, g.uid); sfx.click(); bump(); }}>{L("装备", "Equip")}</button> : <button className="gbtn" onClick={() => { for (const h of Object.keys(s.equip)) E.unequip(s, h, g.uid); bump(); }}>{L("卸下", "Unequip")}</button>}
+            {!eq.has(g.uid) && d.cat === "special" && M.specialSlotOpen(s) && <button className="gbtn" onClick={() => { M.equipTo(s, who, g.uid, "special"); bump(); }}>{L("装入特殊槽", "To special slot")}</button>}
+            {!eq.has(g.uid) && d.cat !== "weapon" && M.accSlotsOpen(s, who) > 0 && <button className="gbtn" onClick={() => { M.equipTo(s, who, g.uid, !l.acc1 || M.accSlotsOpen(s, who) < 2 ? "acc1" : "acc2"); bump(); }}>{L("装为饰品（50%）", "As accessory (50%)")}</button>}
+            <button className={`gbtn small ${s.locked.includes(g.uid) ? "on" : ""}`} onClick={() => { M.toggleLock(s, g.uid); bump(); }}>{s.locked.includes(g.uid) ? "🔒" : "🔓"} {L("锁定", "Lock")}</button>
             <button className="gbtn" disabled={!cost || g.lvl >= CFG.gear.maxEnhance || s.res.treasury < cost.treasury || s.res.mats < cost.mats} onClick={() => { if (E.enhance(s, g.uid)) { sfx.correct(); bump(); } }}>{L("强化", "Enhance")} 💰{fmtNum(cost!.treasury)} 🔩{cost!.mats}</button>
-            {!eq.has(g.uid) && <button className="gbtn danger" onClick={() => { const m = E.salvage(s, g.uid); if (m) { setSel(null); bump(); } }}>{L("分解", "Salvage")} → 🔩{CFG.rarity.salvageMats[d.rarity] + g.lvl * 2}</button>}
+            {!eq.has(g.uid) && !s.locked.includes(g.uid) && <button className="gbtn danger" onClick={() => { const m = E.salvage(s, g.uid); if (m) { setSel(null); bump(); } }}>{L("分解", "Salvage")} → 🔩{CFG.rarity.salvageMats[d.rarity] + g.lvl * 2}</button>}
           </div>
+          {g.subs.length > 0 && <div className="reforge"><h4>{L("重铸副属性", "Reforge substats")}</h4>
+            <div className="row">{g.subs.map(([k], i) => <button key={i} className={`gbtn small ${keep === i ? "on" : ""}`} onClick={() => setKeep(keep === i ? null : i)}>🔒 {T(STAT_LABEL[k] || [k, k], lang)}</button>)}</div>
+            <button className="gbtn" onClick={() => { if (M.reforge(s, g.uid, keep, E.rngOf(s))) { sfx.correct(); bump(); } else sfx.wrong(); }}>{L("重铸", "Reforge")} 🔩{M.reforgeCost(s, g.uid, keep).mats} 💰{fmtNum(M.reforgeCost(s, g.uid, keep).treasury)}</button>
+            <small className="dim">{L("锁定一条（额外 10 材料）后重铸其余副属性。", "Lock one (+10 materials) and re-roll the rest.")}</small></div>}
+          <div className="reforge"><h4>{L("继承强化等级", "Inherit enhancement")}</h4>
+            <select value={inh || ""} onChange={e => setInh(e.target.value || null)}><option value="">{L("选择来源（同槽位、等级更高）", "Source (same slot, higher level)")}</option>{s.gear.filter(x => x.uid !== g.uid && E.slotOf(x.id) === E.slotOf(g.id) && x.lvl > g.lvl).map(x => <option key={x.uid} value={x.uid}>{T(E.GEAR[x.id].name, lang)} +{x.lvl}</option>)}</select>
+            <button className="gbtn small" disabled={!inh} onClick={() => { if (inh && M.inherit(s, inh, g.uid)) { setInh(null); sfx.correct(); bump(); } else sfx.wrong(); }}>{L("继承", "Inherit")}</button></div>
         </> : <p className="dim">{L("选择一件装备查看详情。低级装备可以分解为强化材料，或三合一合成。", "Select an item. Low-rarity gear can be salvaged into materials or fused 3→1.")}</p>}
       </div>
     </div>
@@ -193,6 +212,7 @@ export function CitiesPanel() {
           <button className="gbtn small" disabled={s.routes.length >= E.maxRoutes(s)} onClick={() => setRouteFrom(ci)}>{routeFrom !== null ? L("点击另一座城市…", "Click another city…") : L("从当前城市新建路线", "New route from this city")}</button>
           <p className="dim small">{L(`只有两座专业化方向不同的城市之间的路线才产生协同（每条 +${CFG.city.tradeRouteBonus * 100}%，受交通等级加成）。同一城市越发达，继续升级越贵（每级总和 +${CFG.city.cityTotalPenalty * 100}% 费用），鼓励多城市专业化。`, `Routes only synergise between cities with different specialisations (+${CFG.city.tradeRouteBonus * 100}% each, boosted by transport). Each level already in a city adds +${CFG.city.cityTotalPenalty * 100}% to its upgrade costs, so spreading and specialising beats maxing one city.`)}</p>
         </div>
+        <TradeMap />
         <div className="effects">
           <h4>{L("全部城市合计效果", "Total city effects")}</h4>
           <span>💰 {fmtNum(E.cityIncome(s, econ))}/s</span><span>⚔️ +{fmtStat("atkPct", eff.mods.atkPct || 0)}</span><span>📈 +{fmtStat("gdp", eff.mods.gdp || 0)}</span>
@@ -202,7 +222,7 @@ export function CitiesPanel() {
       <div className="detail">
         {c && <>
           <h2>{lang === "zh" ? c.zh : c.en} <small>{T(E.TIER_NAMES[E.cityTier(c)], lang)}</small></h2>
-          <Skyline tier={E.cityTier(c)} seed={ci + 1} />
+          <CityView ci={ci} />
           <p className="dim">{L("城市倍率", "City multiplier")} ×{E.cityMult(s, ci, econ).toFixed(2)} · {L("下一阶段", "Next tier at")} Σ{CFG.city.tiers[E.cityTier(c) + 1] ?? "MAX"}</p>
           <div className="districts">{E.DISTRICTS.map(d => {
             const cost = E.cityCost(s, ci, d, econ);

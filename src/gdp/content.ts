@@ -1,5 +1,6 @@
 // GDP WARS content. Every skill/item is composed from the effect vocabulary the
 // engine implements (engine/combat.ts), so nothing here is decorative.
+import { HEROES_X, LANDMARKS_X, WEAPONS_X, MONSTERS_X, BOSSES_X } from "./content3";
 import type { Rarity, Grade } from "./config";
 
 export type Mods = Partial<Record<string, number>>; // atk/hp/def flat (characters), atkPct/hpPct/defPct/spdPct, chance stats, critDmg, gdp, treasury
@@ -193,13 +194,14 @@ export const HEROES: HeroDef[] = [
     active: { name: ["微型国境", "Micro Border"], desc: ["6秒内闪避+35%（受软上限约束）。", "+35% dodge for 6 s (soft-capped)."], cd: 12, fx: [{ k: "buff", stat: "dodge", add: 0.35, dur: 6 }] },
     ult: { name: ["袖珍奇迹", "Pocket Miracle"], desc: ["8秒内每次闪避后立刻反击，并暴击+40%。", "For 8 s, every dodge triggers a counter; +40% crit."], fx: [{ k: "buff", stat: "dodgeCounter", add: 1, dur: 8 }, { k: "buff", stat: "crit", add: 0.4, dur: 8 }] },
     weak: ["生命值很低，惧怕持续伤害（灼烧无法闪避）。", "Very low HP; damage-over-time can't be dodged."], anim: "dash" },
+  ...HEROES_X,
 ];
 
 // ---------------- landmark equipment (50) ----------------
 export type Cat = "core" | "plaza" | "transport" | "heritage" | "industry" | "finance" | "special";
 export type Slot = "core" | "weapon" | "defense" | "plaza";
 export const CAT_SLOT: Record<Cat, Slot> = { core: "core", finance: "core", special: "core", heritage: "defense", industry: "defense", transport: "defense", plaza: "plaza" };
-export interface GearDef { id: string; name: [string, string]; cat: Cat | "weapon"; rarity: Rarity; main: Mods; special?: { name: [string, string]; desc: [string, string]; triggers?: Trigger[]; surviveOnce?: number; random?: boolean } }
+export interface GearDef { id: string; name: [string, string]; cat: Cat | "weapon"; rarity: Rarity; main: Mods; special?: { name: [string, string]; desc: [string, string]; triggers?: Trigger[]; surviveOnce?: number; random?: boolean; flag?: string } }
 
 const G = (id: string, zh: string, en: string, cat: Cat, rarity: Rarity, main: Mods, special?: GearDef["special"]): GearDef => ({ id, name: [zh, en], cat, rarity, main, special });
 export const LANDMARKS: GearDef[] = [
@@ -223,15 +225,15 @@ export const LANDMARKS: GearDef[] = [
   G("stonehenge", "巨石阵", "Stonehenge", "heritage", "SR", { defPct: 0.15, stunRes: 0.1 }),
   G("parthenon", "帕特农神庙", "Parthenon", "heritage", "SR", { hpPct: 0.12, dr: 0.04 }),
   G("chichen", "奇琴伊察", "Chichén Itzá", "heritage", "SR", { stun: 0.04, defPct: 0.1 }),
-  G("pisa", "比萨斜塔", "Leaning Tower of Pisa", "special", "SR", { dodge: 0.05, crit: 0.03 }),
+  G("pisa", "比萨斜塔", "Leaning Tower of Pisa", "special", "SR", { dodge: 0.05, crit: 0.03 }, { name: ["倾斜弹道", "Tilted Trajectory"], desc: ["飞向自己的子弹 6% 概率偏离落空。", "6% of projectiles aimed at you veer off and miss."], flag: "pisa" } as any),
   G("sagrada", "圣家堂", "Sagrada Família", "core", "SSR", { hpPct: 0.15, cdr: 0.08 }, { name: ["永不完工", "Never Finished"], desc: ["每次施放技能，护盾 8%。", "8% shield whenever a skill is cast."] }),
-  G("opera", "悉尼歌剧院", "Sydney Opera House", "core", "SSR", { atkPct: 0.15, crit: 0.05 }),
+  G("opera", "悉尼歌剧院", "Sydney Opera House", "core", "SSR", { atkPct: 0.15, crit: 0.05 }, { name: ["节奏攻击", "Rhythm"], desc: ["每第 8 次攻击额外发射 4 发子弹。", "Every 8th attack fires 4 extra bullets."], triggers: [{ on: "attack", chance: 0.125, fx: [{ k: "volley", n: 4, mult: 0.7 } as any] }] }),
   G("bigben", "大本钟", "Big Ben", "core", "SR", { cdr: 0.07, acc: 0.05 }),
   G("kremlin", "克里姆林宫", "Moscow Kremlin", "heritage", "SSR", { defPct: 0.2, stunRes: 0.15 }),
   G("forbidden", "故宫", "Forbidden City", "heritage", "UR", { defPct: 0.2, hpPct: 0.2, dr: 0.05 }),
   G("goldengate", "金门大桥", "Golden Gate Bridge", "transport", "SSR", { spdPct: 0.1, treasury: 0.08 }),
-  G("panama", "巴拿马运河", "Panama Canal", "transport", "UR", { treasury: 0.18, gdp: 0.1 }),
-  G("suez", "苏伊士运河", "Suez Canal", "transport", "UR", { treasury: 0.15, gdp: 0.12 }),
+  G("panama", "巴拿马运河", "Panama Canal", "transport", "UR", { treasury: 0.18, gdp: 0.1 }, { name: ["贸易路线", "Trade Route"], desc: ["城市贸易路线收益 +25%。", "+25% trade-route income."], flag: "trade:0.25" } as any),
+  G("suez", "苏伊士运河", "Suez Canal", "transport", "UR", { treasury: 0.15, gdp: 0.12 }, { name: ["物流效率", "Logistics"], desc: ["城市贸易路线收益 +20%。", "+20% trade-route income."], flag: "trade:0.2" } as any),
   G("channeltunnel", "英吉利海峡隧道", "Channel Tunnel", "transport", "SR", { spdPct: 0.08, dodge: 0.02 }),
   G("airport", "国际机场", "International Airport", "transport", "SR", { spdPct: 0.06, gdp: 0.05 }),
   G("port", "集装箱港口", "Container Port", "industry", "SR", { treasury: 0.08, atkPct: 0.05 }),
@@ -253,13 +255,14 @@ export const LANDMARKS: GearDef[] = [
   G("spaceport", "航天发射场", "Spaceport", "special", "LR", { cdr: 0.15, critDmg: 0.4, atkPct: 0.15 }),
   G("cern", "大型强子对撞机", "Large Hadron Collider", "special", "UR", { cdr: 0.12, crit: 0.08 }),
   G("disney", "主题乐园", "Theme Park", "special", "SR", { drop: 0.1, treasury: 0.06 }),
+  ...LANDMARKS_X,
 ];
 
 // ---------------- weapons (20) ----------------
 const W = (id: string, zh: string, en: string, rarity: Rarity, main: Mods, special?: GearDef["special"]): GearDef => ({ id, name: [zh, en], cat: "weapon", rarity, main, special });
 export const WEAPONS: GearDef[] = [
   W("calculator", "巨型计算器", "Giant Calculator", "SR", { atkPct: 0.1, combo: 0.1 }),
-  W("stamp", "GDP印章", "GDP Stamp", "SSR", { atkPct: 0.12, treasury: 0.12 }, { name: ["盖章生效", "Approved"], desc: ["每次命中额外获得少量国库资金。", "Each hit earns a little treasury."] }),
+  W("stamp", "GDP印章", "GDP Stamp", "SSR", { atkPct: 0.12, treasury: 0.12 }, { name: ["盖章生效", "Approved"], desc: ["每次命中额外获得少量国库资金。", "Each hit earns a little treasury."], flag: "treasuryOnHit" }),
   W("cheese", "阿尔卑斯奶酪锤", "Alpine Cheese Hammer", "SSR", { atkPct: 0.14, stun: 0.1 }),
   W("pizza", "意大利披萨飞盘", "Pizza Frisbee", "SR", { atkPct: 0.08, combo: 0.14 }),
   W("watch", "瑞士机械手表", "Swiss Watch", "UR", { counter: 0.12, cdr: 0.12, atkPct: 0.1 }),
@@ -278,6 +281,7 @@ export const WEAPONS: GearDef[] = [
   W("umbrella", "季风雨伞", "Monsoon Umbrella", "R", { dodge: 0.04, defPct: 0.05 }),
   W("piggy", "储蓄罐流星锤", "Piggy-Bank Flail", "N", { treasury: 0.05, atkPct: 0.03 }),
   W("oneSweep", "一刀切", "One Sweep", "LR", { atkPct: 0.25, combo: 0.1, crit: 0.08 }, { name: ["一刀切", "One Sweep"], desc: ["主游戏“一刀切”成就纪念武器：击杀时 30% 概率清空整波怪物。", "From the main game's ONE SWEEP: 30% on kill to wipe the wave."], triggers: [{ on: "kill", chance: 0.3, fx: [{ k: "dmg", mult: 99, aoe: true }] }] }),
+  ...WEAPONS_X,
 ];
 export const GACHA_WEAPON_IDS = WEAPONS.filter(w => w.id !== "oneSweep").map(w => w.id); // One Sweep comes only from the main-game achievement
 
@@ -312,6 +316,7 @@ export const MONSTERS: MonsterDef[] = [
   M("fx", "汇率陀螺", "Exchange-Rate Spinner", "top", "#5ee3e3", "dodge", 0.9, 1.1, 0.8, 1.2),
   M("alarm", "加班闹钟", "Overtime Alarm Clock", "clock", "#ffef5c", "fast", 0.8, 1.1, 0.8, 1.6),
   M("balloon", "物价气球", "Price Balloon", "balloon", "#ff7aa8", "regen", 1.3, 0.8, 0.6),
+  ...MONSTERS_X,
 ];
 
 // ---------------- bosses (10) ----------------
@@ -338,6 +343,7 @@ export const BOSSES: BossDef[] = [
     moves: [{ type: "jab", name: ["蓝蟹钳", "Blue-crab pinch"], mult: 1 }, { type: "barrage", name: ["蓝蟹夹击", "Blue-Crab Pincers"], mult: 0.75, hits: 4 }, { type: "channel", name: ["切萨皮克护盾", "Chesapeake Shield"], mult: 3.2 }, { type: "slam", name: ["老湾钳击", "Old Bay Crush"], mult: 2.8 }] },
   { id: "bavaria", name: ["巴伐利亚", "Bavaria"], kind: "regional", shape: "bavaria", color: "#6bb6ff", country: "DEU", trait: "armor", traitDesc: ["高防御，攻击精准", "High armour, precise hits"], hp: 1.35, atk: 1.05, def: 1.4,
     moves: [{ type: "jab", name: ["椒盐卷饼", "Pretzel jab"], mult: 1 }, { type: "slam", name: ["阿尔卑斯滚石", "Alpine Rockfall"], mult: 3.2 }, { type: "barrage", name: ["工程精度", "Engineering Precision"], mult: 0.7, hits: 5 }, { type: "channel", name: ["城堡要塞", "Castle Fortress"], mult: 3.6 }] },
+  ...BOSSES_X,
 ];
 
 export const RIVAL_LINES: [string, string][] = [

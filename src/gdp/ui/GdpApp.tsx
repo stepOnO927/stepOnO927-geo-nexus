@@ -4,8 +4,15 @@ import * as E from "../engine";
 import { War, W } from "../war";
 import * as Q from "../squad";
 import { WarScene, TeamPanel, CivPanel, Hero } from "./War";
+import { SceneView } from "./Scene";
+import { StagesPanel, ChapterUnlock, sceneInfo } from "./Stages";
+import { DevPanel, TutorialBubble } from "./Meta";
+import { sceneForStage, chapterOf, SCENE } from "../stages";
+import { playMusic, stopMusic } from "../music";
 import { HEROES, MONSTERS, RIVAL_LINES } from "../content";
 import { CITY_NAME } from "../content2";
+import { HIDDEN } from "../metadata";
+const HIDDEN_NAME = Object.fromEntries(HIDDEN.map(h => [h.id, h.name])) as Record<string, [string, string]>;
 import { asset, loadMeta, BY_ID, type Meta } from "../../core/data";
 import { getProfile } from "../../core/store";
 import { useLang } from "../../ui/common";
@@ -40,13 +47,13 @@ export function fmtNum(n: number) {
   const u = ["K", "M", "B", "T", "Qa", "Qi", "Sx"]; let i = -1; while (n >= 1000 && i < u.length - 1) { n /= 1000; i++; }
   return `${n.toFixed(n < 10 ? 2 : n < 100 ? 1 : 0)}${u[i]}`;
 }
-export const hname = (id: string, lang: "zh" | "en") => (CITY_NAME[id] ? CITY_NAME[id][lang === "zh" ? 0 : 1] : E.CIV[id] ? E.CIV[id].name[lang === "zh" ? 0 : 1] : BY_ID[id] ? (lang === "zh" ? BY_ID[id].zh : BY_ID[id].en) : id);
+export const hname = (id: string, lang: "zh" | "en") => (HIDDEN_NAME[id] ? HIDDEN_NAME[id][lang === "zh" ? 0 : 1] : CITY_NAME[id] ? CITY_NAME[id][lang === "zh" ? 0 : 1] : E.CIV[id] ? E.CIV[id].name[lang === "zh" ? 0 : 1] : BY_ID[id] ? (lang === "zh" ? BY_ID[id].zh : BY_ID[id].en) : id);
 
 function loadSave(): E.Save | null {
   try { const x = localStorage.getItem(E.SAVE_KEY); return x ? E.validate(JSON.parse(x)) : null; } catch { return null; }
 }
 
-type Tab = "battle" | "team" | "heroes" | "civs" | "gear" | "gacha" | "cities" | "boss" | "race" | "rank" | "more";
+type Tab = "battle" | "world" | "dev" | "team" | "heroes" | "civs" | "gear" | "gacha" | "cities" | "boss" | "race" | "rank" | "more";
 
 export default function GdpApp() {
   const { L, lang } = useLang();
@@ -55,6 +62,7 @@ export default function GdpApp() {
   const [s, setS] = useState<E.Save | null>(() => loadSave());
   const [frame, setFrame] = useState(0);
   const [tab, setTab] = useState<Tab>("battle");
+  const [chapterShow, setChapterShow] = useState(0);
   const [offline, setOffline] = useState<ReturnType<typeof E.applyOffline>>(null);
   const [banners, setBanners] = useState<(BannerT & { k: number })[]>([]);
   const live = useRef<Live | null>(null);
@@ -108,6 +116,7 @@ export default function GdpApp() {
               }
               lv.earnedT += tT; lv.earnedG += tG;
               if (lv.elite) { s.stats.elites++; lv.victoryUntil = now + 1200; sfx.victory(); }
+              const sc = lv.war.env?.scene.id; if (sc) { const r = (s.scenes[sc] ||= { wins: 0, best: 0 }); r.wins++; r.best = Math.max(r.best, s.stage); }
               E.advanceWave(s, true, Date.now());
               const hsr = Object.values(s.equip[lead] || {}).flat().some(u => s.gear.find(g => g.uid === u)?.id === "hsr");
               lv.spawnAt = now + (lv.elite ? 1600 : hsr ? 600 : 900);
@@ -127,7 +136,8 @@ export default function GdpApp() {
           if (fresh.length) { const top = fresh[0]; banner({ kind: "overtake", id: top, text: L(`超越 ${hname(top, "zh")}！`, `You passed ${hname(top, "en")}!`), sub: L(...RIVAL_LINES[Math.floor(Math.random() * RIVAL_LINES.length)]) }); sfx.combo(2); fx.pop(innerWidth / 2, 120, 40); }
         }
       }
-      lv.bossClock += dt; if (lv.bossClock >= 1) { lv.bossClock = 0; E.refreshBosses(s); }
+      lv.bossClock += dt; if (lv.bossClock >= 1) { lv.bossClock = 0; E.refreshBosses(s);
+        const chN = chapterOf(s.maxStage).n; if (chN > (s.chapterSeen || 1)) { s.chapterSeen = chN; setChapterShow(chN); } }
       lv.saveClock += dt; if (lv.saveClock >= 5) { lv.saveClock = 0; save(); }
       setFrame(f => f + 1);
     }, dt * 1000);
@@ -141,7 +151,7 @@ export default function GdpApp() {
   if (!world || !meta) return <div className="gdp"><div className="gdp-loading">{L("正在印钞……", "Printing money…")}</div></div>;
   if (!s) return <StarterPick world={world} onPick={id => { const ns = E.newSave(id, world); setS(ns); localStorage.setItem(E.SAVE_KEY, JSON.stringify(ns)); }} />;
 
-  const tabs: [Tab, string, string][] = [["battle", "⚔️", L("战斗", "Battle")], ["team", "🛡️", L("小队", "Squad")], ["heroes", "🧍", L("角色", "Heroes")], ["civs", "🏺", L("文明", "Civs")], ["gear", "🏛️", L("装备", "Gear")], ["gacha", "🎰", L("召唤", "Summon")], ["cities", "🏙️", L("城市", "Cities")], ["boss", "👹", L("Boss", "Bosses")], ["race", "⌨️", "GDP RACE"], ["rank", "🏆", L("排行", "Ranking")], ["more", "☰", L("更多", "More")]];
+  const tabs: [Tab, string, string][] = [["battle", "⚔️", L("战斗", "Battle")], ["world", "🌏", L("世界", "World")], ["dev", "🧪", L("发展", "Develop")], ["team", "🛡️", L("小队", "Squad")], ["heroes", "🧍", L("角色", "Heroes")], ["civs", "🏺", L("文明", "Civs")], ["gear", "🏛️", L("装备", "Gear")], ["gacha", "🎰", L("召唤", "Summon")], ["cities", "🏙️", L("城市", "Cities")], ["boss", "👹", L("Boss", "Bosses")], ["race", "⌨️", "GDP RACE"], ["rank", "🏆", L("排行", "Ranking")], ["more", "☰", L("更多", "More")]];
   const rank = E.leaderboard(s, world).findIndex(r => r.player) + 1;
   const bossReady = Object.values(s.bosses).reduce((a, b) => a + b.charges, 0);
   return (
@@ -160,7 +170,12 @@ export default function GdpApp() {
           </div>
         </header>
         <main className="gdp-main">
+          {chapterShow > 0 && <ChapterUnlock n={chapterShow} onClose={() => setChapterShow(0)} />}
+          <MusicDirector tab={tab} />
           {tab === "battle" && <BattleView />}
+          {tab === "world" && <StagesPanel />}
+          {tab === "dev" && <DevPanel />}
+          <TutorialBubble />
           {tab === "team" && <TeamPanel />}
           {tab === "heroes" && <RosterPanel />}
           {tab === "civs" && <CivPanel />}
@@ -214,9 +229,21 @@ function StarterPick({ world, onPick }: { world: E.WorldData; onPick: (id: strin
   );
 }
 
+// ---------------- music: scene style while fighting, boss track in boss fights ----------------
+function MusicDirector({ tab }: { tab: string }) {
+  const { s, live } = useGame();
+  const lv = live.current; const scene = lv?.war.env?.scene.id;
+  useEffect(() => {
+    if (!s.gfx.music) { stopMusic(); return; }
+    if (tab === "boss") return; // the boss fight starts its own track
+    if (scene) playMusic(SCENE[scene].music);
+  }, [tab, scene, s.gfx.music]);
+  useEffect(() => () => stopMusic(), []);
+  return null;
+}
 // ---------------- battle view ----------------
 function BattleView() {
-  const { s, live, bump } = useGame();
+  const { s, live, bump, world } = useGame();
   const { L, lang } = useLang();
   const lv = live.current; if (!lv) return null;
   const war = lv.war;
@@ -231,8 +258,11 @@ function BattleView() {
         <button className="gbtn small" disabled={s.stage >= s.maxStage} onClick={() => { s.stage++; s.wave = 1; bump(); }}>▶</button>
         <label className="toggle"><input type="checkbox" checked={s.autoPush} onChange={e => { s.autoPush = e.target.checked; bump(); }} /> {L("自动推进", "Auto-push")}</label>
       </div>
-      <div className={`arena2 region-${Math.min(4, Math.floor((s.stage - 1) / 10) % 5)}`}>
-        <WarScene war={war} />
+      <div className="arena2 with-scene">
+        <SceneView sceneId={war.env?.scene.id || sceneForStage(s.stage).id} weather={war.env?.weather || "clear"} war={war} quality={s.gfx.quality} shake={s.gfx.shake} destruction={s.gfx.destruction}
+          info={sceneInfo(s, world, lang)} eggsFound={s.eggs} onEgg={id => { if (!s.eggs.includes(id)) { s.eggs.push(id); E.pushNews(s, "egg", id); sfx.unlock(); bump(); } }}>
+          <WarScene war={war} />
+        </SceneView>
       </div>
       <div className="battle-hud">
         <div className="squad-mini">{heroes.map(h => { const d = E.HERO[h.id]; const cd = h.active ? Math.max(0, h.activeReady - war.t) : 0; return (

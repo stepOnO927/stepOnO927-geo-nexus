@@ -11,13 +11,13 @@ import { mulberry32 } from "../src/core/rng";
 const world = JSON.parse(readFileSync("public/data/gdp/world.json", "utf8"));
 const meta = JSON.parse(readFileSync("public/data/countries.json", "utf8"));
 
-test("phase-1 content minimums (spec §17)", () => {
-  expect(HEROES.length).toBeGreaterThanOrEqual(20);
-  expect(LANDMARKS.length + WEAPONS.length).toBeGreaterThanOrEqual(50 + 20);
-  expect(LANDMARKS.length).toBe(50);
-  expect(WEAPONS.length).toBe(20);
-  expect(MONSTERS.length).toBe(15);
-  expect(BOSSES.length).toBe(10);
+test("content targets (master spec §39: 40 countries, 100 landmarks, 30 weapons, 25 monsters, 20 bosses)", () => {
+  expect(HEROES.length).toBe(40);
+  expect(LANDMARKS.length).toBe(100);
+  expect(WEAPONS.length).toBe(30);
+  expect(MONSTERS.length).toBe(25);
+  expect(BOSSES.length).toBe(20);
+  expect(new Set([...LANDMARKS, ...WEAPONS].map(g => g.id)).size).toBe(130);
   for (const h of HEROES) {
     expect(h.normal && h.passive && h.active && h.ult).toBeTruthy();
     expect(h.active.fx.length).toBeGreaterThan(0); expect(h.ult.fx.length).toBeGreaterThan(0);
@@ -27,7 +27,7 @@ test("phase-1 content minimums (spec §17)", () => {
   const sigs = HEROES.map(h => JSON.stringify([h.active.fx, h.ult.fx, h.passive.mods, h.passive.econ]));
   expect(new Set(sigs).size).toBe(HEROES.length);
   for (const g of [...LANDMARKS, ...WEAPONS]) expect(Object.keys(g.main).length).toBeGreaterThan(0);
-  expect(new Set(LANDMARKS.map(g => g.id)).size).toBe(50);
+  expect(new Set(LANDMARKS.map(g => g.id)).size).toBe(100);
   for (const b of BOSSES) expect(b.shape === "skyline" || world.bosses[b.shape]?.length > 20).toBe(true);
 });
 

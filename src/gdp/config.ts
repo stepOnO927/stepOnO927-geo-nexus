@@ -89,7 +89,7 @@ export const CFG = {
   civ: { awakenShards: 40 },
   /** UPDATE II attribute formulas (tuned by tests/sim-v2): population → attack frequency, GDP per capita → attack quality */
   econ: { freqA: 0.6, freqB: 0.55, freqDiv: 10000, qualA: 40, qualB: 80, qualDiv: 1000, spdBase: 0.66, spdPerF: 0.28, atkQualRef: 120, atkQualExp: 0.6 },
-  team: { monsterHpPerHero: 0.45, extraMonstersPerHero: 0.5, bossHpPerHero: 1.0, bossHpScale: 0.55, bossAtkPerHero: 0.25, simDt: 0.1 },
+  team: { monsterHpPerHero: 0.45, extraMonstersPerHero: 0.5, bossHpPerHero: 1.0, bossHpScale: 0.4, bossAtkPerHero: 0.25, simDt: 0.1 },
   boss: {
     refresh: { city: 300, regional: 1200 }, maxCharges: 3,
     hpMult: 12, atkMult: 1.5, timeLimit: { city: 120, regional: 150 }, regenPerSec: 0.004, levelGrowth: 1.18,

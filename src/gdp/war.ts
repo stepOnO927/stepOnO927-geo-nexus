@@ -21,7 +21,7 @@ export interface Spec {
   triggers?: Trigger[]; flags?: string[]; active?: { cd: number; fx: Fx[] }; ult?: { fx: Fx[] };
   addFx?: { on: "active" | "ult" | "start" | "kill" | "dodge" | "every"; fx: Fx[]; every?: number }[];
   surviveOnce?: number; firstLethalReduce?: number; gearMods?: ModMap; behaviour?: "charge" | "static" | "pass";
-  unitDef?: string; trait?: string; elite?: boolean; continent?: string; monShape?: string; monColor?: string; bossId?: string; stunOnHit?: number; healPerSec?: number;
+  gearIds?: string[]; unitDef?: string; trait?: string; elite?: boolean; continent?: string; monShape?: string; monColor?: string; bossId?: string; stunOnHit?: number; healPerSec?: number;
 }
 export interface Unit extends Spec {
   uid: number; x: number; y: number; homeX: number; homeY: number; row: number; slot: number;
@@ -60,7 +60,8 @@ export type WEv =
   | { t: number; k: "loot"; mult: number }
   | { t: number; k: "burrow"; dst: number }
   | { t: number; k: "revive"; dst: number }
-  | { t: number; k: "supply"; dst: number; what: string };
+  | { t: number; k: "supply"; dst: number; what: string }
+  | { t: number; k: "env"; what: string; warn: boolean; until: number; data?: any };
 
 export interface CivRt { def: CivDef; awakened: boolean; energy: number; timers: Record<string, number> }
 export interface Tactics { target: "front" | "lowest" | "back" | "summon" | "boss" | "charging"; skills: "auto" | "saveUlt" | "smart"; dodge: boolean }
@@ -75,9 +76,9 @@ export class War {
   controlled = 0; iframesUntil = 0; dodgeReady = 0; blocking = false; blockStartedAt = -9;
   boss: Unit | null = null; phases: Phase[] = []; phase = 0; tele: Tele | null = null; nextMoveAt = 1.6; moveIdx = 0; hitShield = 0; hitShieldUntil = 0;
   bossDRFromAdds = 0; phaseInvulnUntil = 0; wisdom: Record<string, number> = {}; reviveUsed = false; legionHits: [number, number][] = [];
-  timers: Record<string, number> = {}; manualBoss = false; result: "win" | "lose" | null = null; stats = { shots: 0, impacts: 0, merged: 0, maxProjs: 0, summons: 0 };
-  constructor(public rng: Rng, opts: { tactics?: Tactics; bonds?: Iterable<string>; civ?: CivRt | null; manualBoss?: boolean } = {}) {
-    if (opts.tactics) this.tactics = opts.tactics; if (opts.bonds) this.bonds = new Set(opts.bonds);
+  timers: Record<string, number> = {}; manualBoss = false; env: Env | null = null; bonusTreasury = 0; teamHits = 0; activeLog: number[] = []; pulse: Record<number, { to: number; n: number }> = {}; result: "win" | "lose" | null = null; stats = { shots: 0, impacts: 0, merged: 0, maxProjs: 0, summons: 0 };
+  constructor(public rng: Rng, opts: { tactics?: Tactics; bonds?: Iterable<string>; civ?: CivRt | null; manualBoss?: boolean; env?: Env | null } = {}) {
+    if (opts.tactics) this.tactics = opts.tactics; if (opts.bonds) this.bonds = new Set(opts.bonds); this.env = opts.env || null;
     this.civ = opts.civ || null; this.manualBoss = !!opts.manualBoss;
   }
 
@@ -103,6 +104,7 @@ export class War {
   setBoss(spec: Spec, phases: Phase[]) { this.boss = this.add(spec, 820, W.height / 2, 0, 0); this.phases = phases; this.phase = 0; this.emit({ t: this.t, k: "phase", dst: this.boss.uid, phase: 0, name: phases[0].name }); }
 
   heroesP() { return this.units.filter(u => u.side === "P" && (u.kind === "hero" || u.kind === "city")); }
+  heroesE() { return this.units.filter(u => u.side === "E" && (u.kind === "hero" || u.kind === "city")); }
   has(flag: string) { return this.heroesP().some(u => !u.dead && u.flagSet.has(flag)); }
   count(flag: string) { return this.heroesP().filter(u => u.flagSet.has(flag)).length; }
   computeAuras() {
@@ -152,6 +154,8 @@ export class War {
     for (const b of u.buffs) if (b.until > this.t) m[b.stat] = (m[b.stat] || 0) + b.add;
     if (u.stacks.compound) m.atkPct = (m.atkPct || 0) + 0.12 * u.stacks.compound;
     if (u.bossId && this.bossDRFromAdds) m.dr = (m.dr || 0) + this.bossDRFromAdds;
+    if (this.env) { m.dodge = (m.dodge || 0) + this.env.dodgeAdd(u); m.crit = (m.crit || 0) + this.env.critAdd(); m.spdPct = (m.spdPct || 0) + this.env.spdAdd(u); for (const [k, v] of Object.entries(this.env.statAdd(u))) m[k] = (m[k] || 0) + v; }
+    if (u.side === "P" && u.row === 0 && this.has("axis")) m.dr = (m.dr || 0) + 0.1;
     const f = finalize(u.base, m);
     const q = u.quality * (1 + (m.quality || 0));
     return { ...f, critDmg: f.critDmg + Math.max(0, (q - 100) / 500), quality: q, pen: Math.max(0, Math.min(0.45, (q - 40) / 450)), procx: 1 + (m.procx || 0), shieldPow: 1 + (m.shieldPow || 0), dodgeCounter: m.dodgeCounter || 0 };
@@ -202,6 +206,7 @@ export class War {
       hit: [], snap: { atk: s.atk, crit: s.crit, critDmg: s.critDmg, quality: o.quality ?? s.quality, acc: s.acc, pen: s.pen }, merged: 1, born: this.t,
       splash: kind === "stamp" ? 70 : kind === "shock" ? 90 : kind === "cannon" ? 60 : undefined, interrupt: kind === "shock",
     };
+    if (this.env) { p.speed *= this.env.projSpeed(p); p.bounce += this.env.extraBounce(); }
     if (kind === "digits") { p.mult *= 0.4; for (let i = 1; i < 3; i++) { const q = { ...p, id: this.projSeq++, y: p.y + i * 8 - 8, delayUntil: this.t + i * 0.06, hit: [] }; this.projs.push(q); } }
     this.projs.push(p); this.stats.shots++; this.stats.maxProjs = Math.max(this.stats.maxProjs, this.projs.length);
     this.emit({ t: this.t, k: "fire", src: u.uid, kind });
@@ -224,16 +229,19 @@ export class War {
     const s = this.stat(u);
     u.atkReady = this.t + 1 / s.spd;
     this.setPose(u, "attack", 0.2);
+    if (u.flagSet.has("setTransit")) u.buffs.push({ stat: "dodge", add: 0.15, until: this.t + 0.5 });
     u.energy = Math.min(100, u.energy + CFG.combat.energyOnAttack * this.energyMult(u));
     if (u.melee) { this.impact(this.meleePacket(u, tg, 1), tg); return; }
     let mult = 1; u.shotCount++;
     if (u.flagSet.has("fourth") && u.shotCount % 4 === 0) mult = 3;
+    if (u.id === "IND" && u.side === "P") { u.stacks.ind = (u.stacks.ind || 0) + 1; if (u.stacks.ind >= 40) { u.stacks.ind = 0; this.run(u, [{ k: "volley", n: 20, mult: 0.6 }]); this.emit({ t: this.t, k: "skill", src: u.uid, which: "node", name: "IND" }); } }
+    if (u.flagSet.has("random404") && this.rng() < 0.1) this.run(u, [{ k: "randomPick" }]);
     this.fire(u, tg, { mult });
     if (u.flagSet.has("extraBullet")) this.fire(u, tg, { mult: 0.6, delay: 0.06 });
     // combo chain: capped extra bullets with decaying chance
     for (let d = 0; d < CAPS.comboHits; d++) {
       if (this.rng() >= s.combo * Math.pow(CFG.combat.comboDecay, d)) break;
-      this.fire(u, tg, { mult, delay: 0.08 * (d + 1) });
+      this.fire(u, tg, { mult: mult * (u.flagSet.has("comboBonus") ? 1.2 : 1), delay: 0.08 * (d + 1) });
     }
     if (u.owner === undefined && u.side === "P" && u.flagSet.has("swarmSync")) for (const m of this.units) if (m.owner === u.uid && !m.dead && m.unitDef === "miniNauru") this.fire(m, tg, { delay: 0.05 });
     // gear "on attack" triggers (normal attacks only)
@@ -243,7 +251,7 @@ export class War {
     const s = this.stat(u);
     return { id: 0, from: u.uid, to: tg.uid, side: u.side, x: tg.x, y: tg.y, speed: 0, kind: "flag", flag: u.flag, mult, skill: false, counter: false, pierce: 0, bounce: 0, returning: false, boomerang: false, delayUntil: 0, noMiss: false, hit: [], snap: { atk: s.atk, crit: s.crit, critDmg: s.critDmg, quality: s.quality, acc: s.acc, pen: s.pen }, merged: 1, born: this.t, stunChance: u.stunOnHit };
   }
-  energyMult(u: Unit) { return 1 + (u.side === "P" ? 0.15 * this.count("teamEnergy") + (this.civ?.awakened && this.civ.def.awaken.flag === "yam" ? 0.2 : 0) : 0); }
+  energyMult(u: Unit) { return (1 + (u.side === "P" ? 0.15 * this.count("teamEnergy") + (this.civ?.awakened && this.civ.def.awaken.flag === "yam" ? 0.2 : 0) : 0)) * (this.env ? this.env.energyMult(u) : 1); }
 
   // ---------------- impacts ----------------
   impact(p: Proj, d: Unit) {
@@ -261,13 +269,23 @@ export class War {
       if (this.t < this.iframesUntil) { this.emit({ t: this.t, k: "miss", src: p.from, dst: d.uid, x: d.x, y: d.y }); this.setPose(d, "dodge", 0.3); return; }
       if (this.blocking) { p = { ...p, mult: p.mult * (1 - CFG.boss.blockDR) }; this.emit({ t: this.t, k: "block", dst: d.uid, perfect: false }); }
     }
+    if (p.speed > 0 && p.side !== d.side && d.flagSet.has("pisa") && this.rng() < 0.06) { this.emit({ t: this.t, k: "miss", src: p.from, dst: d.uid, x: d.x, y: d.y }); return; }
+    if (p.side === "E" && d.side === "P" && p.speed > 0 && ["flag", "fast", "slash", "beam", "pierce", "giant", "coin"].includes(p.kind)) {
+      const ckg = this.heroesP().some(u => !u.dead && u.buffs.some(b => b.stat === "floors8d" && b.until > this.t)) ? 0.35 : this.has("floors") ? 0.15 : 0;
+      if (ckg && this.rng() < ckg) { this.emit({ t: this.t, k: "miss", src: p.from, dst: d.uid, x: d.x, y: d.y, canal: true }); return; }
+    }
     const sd = this.stat(d);
-    const hitChance = p.noMiss ? 1 : Math.max(CFG.combat.minHitChance, 1 - sd.dodge / Math.max(0.5, p.snap.acc));
+    const hitChance = p.noMiss ? 1 : Math.max(CFG.combat.minHitChance, 1 - sd.dodge / Math.max(0.5, p.snap.acc) + (this.env ? this.env.accMod(a, d, p, this) : 0));
     if (this.rng() > hitChance) { this.onDodge(d, a, p); return; }
     const crit = this.rng() < p.snap.crit;
     let critDmg = p.snap.critDmg; if (a && a.icd.critRhythm && a.icd.critRhythm > this.t) critDmg += 0.4;
     let dmg = p.snap.atk * p.mult * (CFG.combat.defK / (CFG.combat.defK + sd.def * (1 - p.snap.pen))) * (crit ? critDmg : 1);
     if (d.markedUntil > this.t) dmg *= 1.25;
+    if (this.env) dmg *= this.env.dmgMult(a, d, p, this);
+    if (a?.flagSet.has("techSatnav") && (p.kind === "delayed" || p.kind === "homing")) dmg *= 1.2;
+    if (a && a.kind === "summon" && a.owner !== undefined) { const o = this.byId(a.owner); if (o && !o.dead && o.flagSet.has("setMicro") && (o.icd.setMicro ?? -9) <= this.t) { o.icd.setMicro = this.t + 1; this.fire(o, d, { mult: 0.8 }); } }
+    if (d === this.boss && this.env && a?.side === "P" && this.heroesP().some(u => u.flagSet.has("setMall")) && ++this.env.hype % 20 === 0) this.env.coins++;
+    if (a?.flagSet.has("pulse")) { const pl = (this.pulse[a.uid] ||= { to: 0, n: 0 }); if (pl.to === d.uid) pl.n = Math.min(10, pl.n + 1); else { pl.to = d.uid; pl.n = 0; } dmg *= 1 + 0.03 * pl.n; }
     if (d.vulnUntil > this.t) dmg *= 1.3;
     if (a?.flagSet.has("bossBonus") && d.kind === "boss") dmg *= 1.25;
     if (p.side === "E" && d.side === "P" && p.bossMove && this.civ?.def.passive.flag === "wisdom") {
@@ -277,6 +295,14 @@ export class War {
     const dealt = this.applyDamage(a, d, dmg, p);
     this.emit({ t: this.t, k: "hit", src: p.from, dst: d.uid, dmg: dealt, crit, counter: p.counter, skill: p.skill, x: d.x, y: d.y, pen: p.snap.pen > 0.25 });
     if (!d.dead && d.pose !== "block") this.setPose(d, "hit", 0.18);
+    if (a && a.side === "P" && dealt > 0) {
+      this.env?.onTeamHit(this, p.counter); if (crit) this.env?.onCrit(this, a);
+      if (a.flagSet.has("treasuryOnHit")) this.bonusTreasury += Math.max(1, p.snap.atk * 0.05);
+      if (a.flagSet.has("chill") && this.rng() < 0.15) d.buffs.push({ stat: "spdPct", add: -0.2, until: this.t + 3 });
+      if (this.has("rhythm") && ++this.teamHits % 30 === 0) for (const u of this.heroesP()) if (!u.dead) u.buffs.push({ stat: "spdPct", add: 0.15, until: this.t + 5 });
+    }
+    if (d.side === "P" && dealt > 0 && d.kind !== "summon") this.env?.onTeamHurt(this);
+    if (d.id === "RUS" && a && !d.dead && this.rng() < 0.15) a.buffs.push({ stat: "spdPct", add: -0.2, until: this.t + 3 });
     d.lastHitAt = this.t;
     if (a) {
       // lifesteal, capped per second
@@ -301,13 +327,14 @@ export class War {
     d.energy = Math.min(100, d.energy + CFG.combat.energyOnHurt * this.energyMult(d));
     if (!d.dead) { this.fireTriggers(d, "hurt", a); if (d.hp < d.maxHp * 0.4) this.fireTriggers(d, "lowHp", a); }
     if (d.side === "P" && !d.dead) this.allySupport(d);
-    if (d.trait === "thorns" && a && !p.counter) this.applyDamage(d, a, dealt * 0.15, null);
+    if (d.trait === "thorns" && a && !p.counter) this.applyDamage(d, a, dealt * (d.kind === "boss" ? 0.03 : 0.15), null);
     // splash
     if (p.splash) for (const o of this.enemiesOfSide(p.side)) if (o !== d && Math.hypot(o.x - d.x, o.y - d.y) < p.splash) { const dd = this.applyDamage(a, o, dmg * 0.5, p); if (p.interrupt && (o.windup || (o === this.boss && this.tele?.move.type === "channel"))) this.interrupt(o); this.emit({ t: this.t, k: "hit", src: p.from, dst: o.uid, dmg: dd, crit: false, counter: false, skill: p.skill, x: o.x, y: o.y, pen: false }); }
     // counter (from the defender; never chained)
     if (!p.counter && a && !a.dead && !d.dead) {
       const swiss = d.side === "P" && this.heroesP().find(u => !u.dead && u.flagSet.has("teamCounter") && u.buffs.some(b => b.stat === "ultActive" && b.until > this.t) && u !== d);
-      if (d.guardUntil > this.t || this.rng() < sd.counter) this.counter(d, a);
+      const bossCd = d.kind === "boss" && (d.icd.counter ?? -9) > this.t; // a boss counters at most every 0.8 s (a squad fires many bullets)
+      if (!bossCd && (d.guardUntil > this.t || this.rng() < sd.counter)) { if (d.kind === "boss") d.icd.counter = this.t + 0.8; this.counter(d, a); }
       else if (swiss) this.counter(swiss, a);
     }
   }
@@ -329,6 +356,7 @@ export class War {
   }
   counter(d: Unit, a: Unit) {
     this.setPose(d, "counter", 0.25);
+    if (d.flagSet.has("crabCounter") && this.rng() < 0.2) this.spawnSummon(d, "crabAlly", 1, 8);
     const timed = d.flagSet.has("timedCounter") && this.t - d.lastHitAt < 0.5 ? 2 : 1;
     const titan = d.flagSet.has("titan") && d.buffs.some(b => b.stat === "ultActive" && b.until > this.t);
     if (d.melee && Math.abs(a.x - d.x) < d.range + 10) this.impact({ ...this.meleePacket(d, a, timed), counter: true, snap: { ...this.meleePacket(d, a, timed).snap, crit: titan ? 1 : this.stat(d).crit } }, a);
@@ -355,7 +383,7 @@ export class War {
         return 0;
       }
       if (d.firstLethalReduce && !d.usedReduce) { d.usedReduce = true; dmg *= 1 - d.firstLethalReduce; }
-      if (dmg >= d.hp && d.surviveOnce && d.usedSurvive === 0) { d.usedSurvive++; d.hp = d.maxHp * d.surviveOnce; return 0; }
+      if (dmg >= d.hp && d.surviveOnce && d.usedSurvive === 0) { d.usedSurvive++; d.hp = Math.max(1, d.maxHp * d.surviveOnce); if (d.id === "SMR") d.buffs.push({ stat: "dr", add: 0.6, until: this.t + 4 }); return 0; }
     }
     d.hp -= dmg;
     if (d.hp <= 0) this.kill(d, a || undefined);
@@ -369,6 +397,11 @@ export class War {
     this.emit({ t: this.t, k: "death", dst: d.uid, side: d.side, elite: d.elite, kind: d.kind });
     if (d.trait === "split" && !d.flagSet.has("child") && this.alive("E").length < CAPS.enemyAdds) {
       for (const dy of [-30, 30]) this.add({ ...d, kind: "monster", base: { ...d.base, hp: d.base.hp * 0.3 }, flags: ["child"], trait: "none", elite: false } as Spec, d.x, Math.max(60, Math.min(W.height - 40, d.y + dy)));
+    }
+    this.env?.onKill(this, d);
+    if (d.side === "E" && MACHINES.has(d.monShape || "")) {
+      const owner = this.heroesP().find(u => !u.dead && (u.flagSet.has("revival") || this.bonds.has("revival")));
+      if (owner) this.spawnSummon(owner, owner.flagSet.has("revival") ? "car" : "robot", 1, 8);
     }
     if (a && !a.dead) {
       this.fireTriggers(a, "kill", d);
@@ -432,6 +465,7 @@ export class War {
       const payer = this.heroesP().filter(u => !u.dead && FIN.has(u.id) && u.energy >= cost)[0];
       if (payer) { payer.energy -= cost; d.icd.fin = this.t + 10; this.giveShield(d, 0.3, 6, payer); this.emit({ t: this.t, k: "skill", src: payer.uid, which: "bond", name: "finance" }); }
     }
+    if (low && (d.icd.setFin ?? -9) <= this.t && this.heroesP().some(u => !u.dead && u.flagSet.has("setFinance"))) { d.icd.setFin = this.t + 15; this.giveShield(d, 0.25, 6); }
     const c = this.civ;
     if (c && low && c.def.passive.flag === "pharaoh" && (d.icd.pharaoh ?? -9) <= this.t) { d.icd.pharaoh = this.t + 20; this.giveShield(d, 0.3, 6); if (c.awakened) this.heal(d, d.maxHp * 0.15); }
     if (c && d.hp < d.maxHp * 0.25 && c.def.passive.flag === "incaRoads" && (d.icd.inca ?? -9) <= this.t) { d.icd.inca = this.t + 15; d.fallbackUntil = this.t + 3; }
@@ -492,10 +526,23 @@ export class War {
         case "relocate": this.relocateUntil = this.t + e.dur; break;
         case "randomPick": { const r = Math.floor(this.rng() * 4); this.run(u, [[{ k: "dmg", mult: 6 }], [{ k: "teamShield", pct: 0.2, dur: 8 }], [{ k: "teamHeal", pct: 0.2 }], [{ k: "resetCd" }]][r] as Fx[], scale); break; }
         case "allyBuff": { const c = team(); const x = c[Math.floor(this.rng() * c.length)]; if (x) for (const [k, v] of e.buffs) x.buffs.push({ stat: k, add: v * scale, until: this.t + e.dur }); break; }
+        case "reform": { // Beijing: lowest-HP front-liner swaps place with the healthiest back-liner
+          const t2 = team(); const f = t2.filter(x => x.row === 0).sort((a, b) => a.hp / a.maxHp - b.hp / b.maxHp)[0]; const bk = t2.filter(x => x.row > 0).sort((a, b) => b.hp / b.maxHp - a.hp / a.maxHp)[0];
+          if (f && bk && f.hp / f.maxHp < bk.hp / bk.maxHp) this.swapPlaces(f, bk); break; }
+        case "gadget": { const r = Math.floor(this.rng() * 3); this.spawnSummon(u, r === 0 ? "robot" : r === 1 ? "drone" : "tower", r === 2 ? 1 : 2, 10); break; }
+        case "salvage": { const dead = this.units.filter(x => x.side !== u.side && x.dead && x.kind !== "boss" && x.kind !== "summon").slice(-e.n); for (const x of dead) this.spawnSummon(u, "robot", 1, 10); break; }
+        case "civEnergy": if (this.civ && u.side === "P") this.civ.energy = Math.min(100, this.civ.energy + e.n); break;
+        case "civEcho": if (this.civ && u.side === "P") { const proxy = this.civProxy(u); this.run(proxy, this.civ.def.skill.fx, e.scale); this.emit({ t: this.t, k: "skill", src: proxy.uid, which: "civ", name: this.civ.def.id }); } break;
+        case "resetAlly": { const xs = team().filter(x => x !== u); const x = xs[Math.floor(this.rng() * xs.length)]; if (x) x.activeReady = this.t; break; }
+        case "resetTeam": for (const x of team()) x.activeReady = this.t; break;
         case "allyShield": { const x = team().sort((a, b) => a.hp / a.maxHp - b.hp / b.maxHp)[0]; if (x) this.giveShield(x, e.pct * scale, e.dur, u); break; }
       }
     }
   }
+  swapPlaces(a: Unit, b: Unit) {
+    [a.x, b.x] = [b.x, a.x]; [a.y, b.y] = [b.y, a.y]; [a.homeX, b.homeX] = [b.homeX, a.homeX]; [a.homeY, b.homeY] = [b.homeY, a.homeY]; [a.row, b.row] = [b.row, a.row];
+  }
+  civRegenMult() { let m = 1; for (const u of this.heroesP()) for (const f of u.flagSet) if (f.startsWith("civRegen:")) m += +f.slice(9); if (this.has("polis")) m += 0.5; return m; }
   supply(x: Unit) {
     const r = Math.floor(this.rng() * 3);
     if (r === 0) this.heal(x, x.maxHp * 0.15); else if (r === 1) x.energy = Math.min(100, x.energy + 30); else this.giveShield(x, 0.15, 6);
@@ -526,6 +573,8 @@ export class War {
         healPerSec: def.heal, flags: [owner.flagSet.has("swarmSync") && unitId === "miniNauru" ? "swarmUnit" : "", fromCiv ? "civ" : ""].filter(Boolean),
       }, startX, Math.max(50, Math.min(W.height - 30, y)), -1, -1, { owner: owner.uid, expireAt: this.t + dur, passHit: new Set() });
       if (unitId === "miniNauru" && owner.flagSet.has("swarmSync")) u.mods.counter = (u.mods.counter || 0) + 0.15;
+      if (owner.id === "DEU") { u.maxHp *= 1.3; u.hp = u.maxHp; }
+      if (owner.flagSet.has("techHeavy")) { u.maxHp *= 1.4; u.hp = u.maxHp; }
       made++; this.stats.summons++;
     }
     if (made) this.emit({ t: this.t, k: "summon", src: owner.uid, unit: unitId, n: made });
@@ -544,7 +593,9 @@ export class War {
     const replaces = sig.some(f => f.fx.some(x => x.k === "dash" || (x.k === "summonUnit" && x.unit === "miniNauru")));
     let fx = u.active.fx;
     if (u.flagSet.has("chileAoe")) fx = fx.map(x => (x.k === "dmg" ? { ...x, aoe: true } : x));
-    if (!replaces) this.run(u, fx);
+    const eiffel = (u.id === "FRA" || u.id === "C_PAR") && u.gearIds?.includes("eiffel") ? (u.id === "FRA" ? 6 / 4.2 : 1.5) : 1;
+    if (!replaces) this.run(u, fx, eiffel);
+    if (u.side === "P" && this.has("techSync")) { this.activeLog = this.activeLog.filter(x => this.t - x < 10); this.activeLog.push(this.t); if (this.activeLog.length >= 3) { this.activeLog = []; for (const x of this.heroesP()) if (!x.dead) x.buffs.push({ stat: "cdr", add: 0.25, until: this.t + 6 }); this.emit({ t: this.t, k: "skill", src: u.uid, which: "node", name: "techSync" }); } }
     for (const f of sig) this.run(u, f.fx);
     if (u.flagSet.has("taunt")) u.tauntUntil = this.t + 4;
     if (u.flagSet.has("skillEcho")) u.queued.push({ at: this.t + 1, fn: () => { if (!u.dead) this.run(u, fx, 0.5); } });
@@ -564,8 +615,8 @@ export class War {
     return true;
   }
   castCiv(): boolean {
-    const c = this.civ; if (!c || c.energy < c.def.skill.cost) return false;
-    c.energy -= c.def.skill.cost;
+    const c = this.civ; const cost = Math.max(20, c ? c.def.skill.cost - (this.has("polis") ? 20 : 0) - (this.has("techCivCost") ? 10 : 0) : 0); if (!c || c.energy < cost) return false;
+    c.energy -= cost;
     const host = this.heroesP().find(u => !u.dead); if (!host) return false;
     const proxy = this.civProxy(host);
     this.emit({ t: this.t, k: "skill", src: proxy.uid, which: "civ", name: c.def.id });
@@ -691,7 +742,7 @@ export class War {
     // civilisation passive timers and energy
     const c = this.civ;
     if (c && this.heroesP().some(u => !u.dead)) {
-      c.energy = Math.min(100, c.energy + dt * 2);
+      c.energy = Math.min(100, c.energy + dt * 2 * this.civRegenMult());
       const fl = c.def.passive.flag;
       const host = this.heroesP().find(u => !u.dead)!;
       if (fl === "caravan" && (c.timers.cv ?? 4) <= t) { c.timers.cv = t + (c.awakened ? 10 : 15); this.spawnSummon(this.civProxy(host), "caravan", 1, 6, true); }
@@ -700,11 +751,33 @@ export class War {
       if (fl === "daliRegen") for (const x of this.heroesP()) this.heal(x, x.maxHp * (c.awakened ? 0.012 : 0.008) * dt);
       if (this.tactics.skills !== "saveUlt" || !this.manualBoss) { if (!this.manualBoss) this.castCiv(); }
     }
+    this.env?.tick(this, dt);
+    // city passives on timers
+    for (const u of this.heroesP()) {
+      if (u.dead) continue;
+      if (u.flagSet.has("rtmBox") && (u.icd.rtm ?? 6) <= t) { u.icd.rtm = t + 12; const xs = this.heroesP().filter(x => !x.dead); this.supply(xs[Math.floor(this.rng() * xs.length)]); }
+      if (u.flagSet.has("echoRome") && this.civ?.def.id === "ROM" && (u.icd.echo ?? 5) <= t) { u.icd.echo = t + 15; this.spawnSummon(u, "legion", 2, 10); this.emit({ t, k: "skill", src: u.uid, which: "node", name: "echoRome" }); }
+      if (u.flagSet.has("pyramidBarrier") && u.gearIds?.includes("giza") && (u.icd.pyr ?? 6) <= t) { u.icd.pyr = t + 18; for (const x of this.heroesP()) if (!x.dead) this.giveShield(x, 0.12, 8, u); }
+      if (u.id === "ZAF") { const n = this.heroesP().filter(x => !x.dead).length; for (const x of this.heroesP()) this.heal(x, x.maxHp * 0.002 * n * dt); }
+      if (u.flagSet.has("setRuins") && (u.icd.ruins ?? 8) <= t) { u.icd.ruins = t + 20; this.spawnSummon(u, "legion", 1, 10); }
+    }
+    const lead = this.heroesP().find(u => !u.dead);
+    if (lead && lead.flagSet.has("techAutomation") && !this.boss && (this.timers.auto ?? 6) <= t) { this.timers.auto = t + 20; this.spawnSummon(lead, "robot", 1, 8); }
+    if (lead && lead.flagSet.has("techDispatch") && (this.timers.disp ?? 10) <= t) { this.timers.disp = t + 10; const xs = this.heroesP().filter(x => !x.dead).sort((a, b) => b.energy - a.energy); if (xs.length > 1 && xs[0].energy >= 10) { xs[0].energy -= 10; xs[xs.length - 1].energy = Math.min(100, xs[xs.length - 1].energy + 10); } }
+    if (this.boss && lead && lead.flagSet.has("setMall") && this.env && this.env.mech !== "shop") { // shopping-mall set: pop-up shop in boss fights
+      if ((this.timers.mall ?? 15) <= t) { this.timers.mall = t + 30; this.env.shopOpen = true; this.env.until.shop = t + 8; this.emit({ t, k: "env", what: "shopOpen", warn: false, until: t + 8 }); }
+      if (this.env.shopOpen && t >= (this.env.until.shop || 0)) this.env.shopOpen = false;
+    }
+    {
+    }
     // bond timers
     const host = this.heroesP().find(u => !u.dead);
     if (host) {
       if (this.bonds.has("silk") && (this.timers.silk ?? 6) <= t) { this.timers.silk = t + 14; this.spawnSummon(host, "caravan", 1, 6); this.emit({ t, k: "skill", src: host.uid, which: "bond", name: "silk" }); }
       if (this.bonds.has("rome") && (this.timers.rome ?? 8) <= t) { const ita = this.heroesP().find(u => u.id === "ITA" && !u.dead); if (ita) { this.timers.rome = t + 18; this.run(ita, [{ k: "dmg", mult: 6 }]); this.spawnSummon(ita, "legion", 1, 6, true); this.emit({ t, k: "skill", src: ita.uid, which: "bond", name: "rome" }); } }
+      if (this.bonds.has("pacific") && (this.timers.pac ?? 8) <= t) { this.timers.pac = t + 20; for (const u of this.heroesP()) if (!u.dead && PACIFIC.has(u.id)) this.spawnSummon(u, "islet", 1, 10); this.emit({ t, k: "skill", src: host.uid, which: "bond", name: "pacific" }); }
+      if (this.bonds.has("landmarks") && (this.timers.lm ?? 10) <= t) { this.timers.lm = t + 20; this.run(host, [{ k: "dmg", mult: 4, aoe: true }]); this.emit({ t, k: "skill", src: host.uid, which: "bond", name: "landmarks" }); }
+      if (this.bonds.has("rail") && (this.timers.rail ?? 9) <= t) { this.timers.rail = t + 15; this.run(host, [{ k: "reform" }, { k: "teamBuff", stat: "dodge", add: 0.25, dur: 2 }]); this.emit({ t, k: "skill", src: host.uid, which: "bond", name: "rail" }); }
       if (this.bonds.has("hantang") && (this.timers.ht ?? 10) <= t) { const chn = this.heroesP().find(u => u.id === "CHN" && !u.dead); if (chn) { this.timers.ht = t + 20; this.run(chn, [{ k: "volley", n: 12, mult: 0.7 }]); this.emit({ t, k: "skill", src: chn.uid, which: "bond", name: "hantang" }); } }
     }
     // periodic node effects
@@ -724,8 +797,8 @@ export class War {
       if (u.dead || this.stunned(u) || u.id === "civ-proxy") continue;
       if (u.kind === "boss") continue;
       // skills
-      if ((u.kind === "hero" || u.kind === "city") && u.side === "P") {
-        const ctl = this.manualBoss && u.uid === this.controlled;
+      if (u.kind === "hero" || u.kind === "city") { // enemy heroes (friend duels) use the same skill AI
+        const ctl = this.manualBoss && u.uid === this.controlled && u.side === "P";
         if (!ctl) this.aiSkills(u);
       }
       // dash (Italy)
@@ -735,8 +808,8 @@ export class War {
       const tg = this.pickTarget(u);
       if (!tg) continue;
       if (u.melee && u.moveSpeed > 0) {
-        const dir = Math.sign(tg.x - u.x); const reach = u.range + (u.side === "E" && this.bonds.has("island") ? -40 : 0);
-        if (Math.abs(tg.x - u.x) > reach) { u.x += dir * u.moveSpeed * dt; u.y += Math.sign(tg.y - u.y) * Math.min(Math.abs(tg.y - u.y), 40 * dt); if (!u.windup) this.setPose(u, "walk", 0.1); continue; }
+        const dir = Math.sign(tg.x - u.x); const reach = u.range + (u.side === "E" && this.bonds.has("island") ? -40 : 0) + (this.env ? this.env.reachAdd(u) : 0);
+        if (Math.abs(tg.x - u.x) > reach) { u.x += dir * u.moveSpeed * dt * (this.env ? this.env.moveMult(u, this) : 1); u.y += Math.sign(tg.y - u.y) * Math.min(Math.abs(tg.y - u.y), 40 * dt); if (!u.windup) this.setPose(u, "walk", 0.1); continue; }
       } else if (u.kind === "summon" && u.moveSpeed > 0 && u.behaviour !== "static") {
         const goal = u.homeX + 70; if (u.x < goal) { u.x = Math.min(goal, u.x + u.moveSpeed * dt); this.setPose(u, "walk", 0.1); }
       }
@@ -809,7 +882,7 @@ export class War {
   /** Charging / passing summons (cavalry, elephants, trains, caravans) cross the field and hit each enemy once. */
   passTick(u: Unit, dt: number) {
     const dir = u.side === "P" ? 1 : -1;
-    u.x += dir * u.moveSpeed * dt; this.setPose(u, "run", 0.1);
+    u.x += dir * u.moveSpeed * dt * (this.env ? this.env.moveMult(u, this) : 1); this.setPose(u, "run", 0.1);
     if (u.base.atk > 0) for (const e of this.enemiesOf(u)) {
       if (u.passHit!.has(e.uid)) continue;
       if (Math.abs(e.x - u.x) < 40 && (u.unitDef === "train" ? Math.abs(e.y - u.y) < 60 : true)) {
@@ -848,5 +921,6 @@ function crowdedLanes(ls: number[], rng: Rng) { const c = Array.from({ length: L
 export function pickLanes(rng: Rng) { const a = Math.floor(rng() * LANES); const b = (a + 1 + Math.floor(rng() * (LANES - 1))) % LANES; return rng() < 0.5 ? [a] : [a, b]; }
 function safeLane(bad: number[], cur: number) { for (const d of [1, -1, 2, -2, 3]) { const l = cur + d; if (l >= 0 && l < LANES && !bad.includes(l)) return l; } return cur; }
 
-import { MICROSTATES, MEDITERRANEAN, FINANCE as FIN_LIST, ISLANDS as ISL_LIST } from "./content2";
-const MICRO = new Set(MICROSTATES), MED = new Set(MEDITERRANEAN), FIN = new Set(FIN_LIST), ISLANDS = new Set(ISL_LIST);
+import { MICROSTATES, MEDITERRANEAN, FINANCE as FIN_LIST, ISLANDS as ISL_LIST, PACIFIC as PAC_LIST } from "./content2";
+import { MACHINE_SHAPES as MACHINES, type Env } from "./env";
+const MICRO = new Set(MICROSTATES), MED = new Set(MEDITERRANEAN), FIN = new Set(FIN_LIST), ISLANDS = new Set(ISL_LIST), PACIFIC = new Set(PAC_LIST);

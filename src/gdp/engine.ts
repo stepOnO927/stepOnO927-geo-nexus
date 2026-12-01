@@ -1,5 +1,6 @@
 // GDP WARS game state + systems (pure functions over a Save; UI calls these).
-import { CITY_CHARS, CIVS, FORMATIONS, type CityCharDef, type CivDef } from "./content2";
+import { CITY_CHARS, CIVS, FORMATIONS, BOSS_PHASES, type CityCharDef, type CivDef } from "./content2";
+import { TECH_BY, EVENTS, EVENT_PERIOD_MS, HIDDEN, ERA, SETS } from "./metadata";
 import { DEFAULT_TACTICS, type Tactics } from "./war";
 import { CFG, RARITIES, stageScale, type Rarity } from "./config";
 import { HEROES, LANDMARKS, WEAPONS, MONSTERS, BOSSES, GACHA_WEAPON_IDS, CAT_SLOT, SUB_POOL, SUB_RANGE, type HeroDef, type GearDef, type Econ, type Slot, type BossDef } from "./content";
@@ -12,7 +13,7 @@ export const DISTRICTS: District[] = ["res", "com", "ind", "fin", "tour", "trans
 export interface GearInst { uid: string; id: string; lvl: number; subs: [string, number][] }
 export interface HeroInst { id: string; level: number; stars: number; shards: number }
 export interface CityState { en: string; zh: string; ll: [number, number]; kind: string; d: Record<District, number> }
-export interface Loadout { core?: string; weapon?: string; defense?: string; plaza: string[] }
+export interface Loadout { core?: string; weapon?: string; defense?: string; plaza: string[]; special?: string; acc1?: string; acc2?: string }
 export interface PullRec { pool: Pool; id: string; rarity: Rarity; at: number }
 export type Pool = "hero" | "landmark" | "weapon" | "city" | "civ";
 export interface Save {
@@ -31,11 +32,19 @@ export interface Save {
   // ---- UPDATE II (save v2) ----
   team: TeamCfg; presets: { name: string; team: TeamCfg }[]; skillRoute: Record<string, string>;
   civs: Record<string, { shards: number; awakened: boolean }>; cityShards: Record<string, number>; tactics: Tactics;
+  // ---- WORLD STAGES ----
+  scenes: Record<string, { wins: number; best: number; train?: number }>; eggs: string[]; chapterSeen: number;
+  gfx: { quality: "high" | "med" | "low"; shake: boolean; destruction: boolean; music: boolean };
+  // ---- long-term systems (meta.ts) ----
+  tech: string[]; expeditions: { hero: string; place: string; start: number; end: number }[]; placesDone: Record<string, number>;
+  artifacts: string[]; news: { t: number; key: string; a: (string | number)[] }[]; hidden: string[]; tutorial: number; era: number; locked: string[];
 }
 
 export interface TeamCfg { slots: (string | null)[]; formation: string; civ: string | null }
 export const SAVE_KEY = "geonexus.gdp.v1"; // key kept so v1 saves are found and migrated in place
 export const CITY_SHARDS_TO_RECRUIT = 30;
+// bosses added with phases only: give the legacy single-phase fighter its moves from phase 1
+for (const b of BOSSES) if (!b.moves.length) b.moves = (BOSS_PHASES[b.id]?.[0].moves || []).map(m => ({ type: m.type === "volley" ? "barrage" : m.type === "lanes" ? "slam" : m.type, name: m.name, mult: m.mult, hits: m.hits })) as any;
 /** City characters are registered as heroes so levels, stars, gear and the skill tree work for them unchanged. */
 export const CITY = Object.fromEntries(CITY_CHARS.map(c => [c.id, c])) as Record<string, CityCharDef>;
 export const CIV = Object.fromEntries(CIVS.map(c => [c.id, c])) as Record<string, CivDef>;
@@ -46,7 +55,7 @@ export function cityHeroDef(c: CityCharDef): HeroDef {
     weak: ["城市角色：数据为城市人口与所属国家/地区人均 GDP（口径见数据说明）。", "City character: city population + national/territory GDP per capita (see data notes)."], anim: c.anim };
 }
 export const STARTERS = HEROES.filter(h => h.starter).map(h => h.id);
-export const HERO = Object.fromEntries([...HEROES, ...CITY_CHARS.map(cityHeroDef)].map(h => [h.id, h])) as Record<string, HeroDef>;
+export const HERO = Object.fromEntries([...HEROES, ...CITY_CHARS.map(cityHeroDef), ...HIDDEN.map(h => h.hero)].map(h => [h.id, h])) as Record<string, HeroDef>;
 export const GEAR = Object.fromEntries([...LANDMARKS, ...WEAPONS].map(g => [g.id, g])) as Record<string, GearDef>;
 export const BOSS = Object.fromEntries(BOSSES.map(b => [b.id, b])) as Record<string, BossDef>;
 
@@ -64,6 +73,8 @@ export function newSave(starter: string, world: WorldData, seed = Date.now() % 2
     worldHours: 0, overtaken: [], titles: [], trophies: [], kpSynced: -1, linked: [], cosmetics: { owned: [] },
     rate: { t: 0, g: 0 }, stats: { kills: 0, elites: 0, bossWins: 0, races: 0, raceWins: 0, pulls: 0 },
     team: { slots: [starter, null, null, null, null], formation: "2-3", civ: null }, presets: [], skillRoute: {}, civs: {}, cityShards: {}, tactics: { ...DEFAULT_TACTICS },
+    scenes: {}, eggs: [], chapterSeen: 1, gfx: { quality: "high", shake: true, destruction: true, music: true },
+    tech: [], expeditions: [], placesDone: {}, artifacts: [], news: [], hidden: [], tutorial: 0, era: 0, locked: [],
   };
   s.pity.city = { sinceTop: 0, total: 0 }; s.pity.civ = { sinceTop: 0, total: 0 };
   // starter kit: a convenience store + a ruler so every system is visible from minute one
@@ -92,6 +103,11 @@ export function migrate(x: any): Save {
   for (const id of Object.keys(x.civs)) if (!CIV[id]) delete x.civs[id];
   if (x.team.civ && !x.civs[x.team.civ]) x.team.civ = null;
   x.pity.city ||= { sinceTop: 0, total: 0 }; x.pity.civ ||= { sinceTop: 0, total: 0 };
+  x.tech ||= []; x.expeditions ||= []; x.placesDone ||= {}; x.artifacts ||= []; x.news ||= []; x.hidden ||= []; x.tutorial ??= 99; x.era ||= 0; x.locked ||= [];
+  for (const id of x.hidden) if (HERO[id] && !x.heroes[id]) { x.heroes[id] = { id, level: 1, stars: 0, shards: 0 }; x.equip[id] ||= { plaza: [] }; }
+  x.scenes ||= {}; x.eggs ||= []; x.chapterSeen ||= Math.max(1, Math.ceil((x.maxStage || 1) / 12));
+  x.gfx = { quality: "high", shake: true, destruction: true, music: true, ...(x.gfx || {}) };
+  if (!["high", "med", "low"].includes(x.gfx.quality)) x.gfx.quality = "high";
   x.v = 2;
   return x as Save;
 }
@@ -134,9 +150,9 @@ export function enhance(s: Save, uid: string): boolean {
   const c = enhanceCost(s, g); if (s.res.treasury < c.treasury || s.res.mats < c.mats) return false;
   s.res.treasury -= c.treasury; s.res.mats -= c.mats; g.lvl++; return true;
 }
-export const equippedUids = (s: Save) => new Set(Object.values(s.equip).flatMap(l => [l.core, l.weapon, l.defense, ...l.plaza].filter(Boolean) as string[]));
+export const equippedUids = (s: Save) => new Set(Object.values(s.equip).flatMap(l => [l.core, l.weapon, l.defense, l.special, l.acc1, l.acc2, ...l.plaza].filter(Boolean) as string[]));
 export function salvage(s: Save, uid: string): number {
-  if (equippedUids(s).has(uid)) return 0;
+  if (equippedUids(s).has(uid) || (s.locked || []).includes(uid)) return 0;
   const i = s.gear.findIndex(x => x.uid === uid); if (i < 0) return 0;
   const g = s.gear[i]; const m = CFG.rarity.salvageMats[GEAR[g.id].rarity] + g.lvl * 2;
   s.gear.splice(i, 1); s.res.mats += m; return m;
@@ -145,7 +161,7 @@ export function salvage(s: Save, uid: string): number {
 export function fuse(s: Save, uids: string[], rng: Rng): GearInst | null {
   if (uids.length !== CFG.gear.fuseCount || new Set(uids).size !== uids.length) return null;
   const eq = equippedUids(s); const gs = uids.map(u => s.gear.find(g => g.uid === u));
-  if (gs.some(g => !g || eq.has(g.uid))) return null;
+  if (gs.some(g => !g || eq.has(g.uid) || (s.locked || []).includes(g.uid))) return null;
   const rar = GEAR[gs[0]!.id].rarity, fam = GEAR[gs[0]!.id].cat === "weapon";
   if (gs.some(g => GEAR[g!.id].rarity !== rar || (GEAR[g!.id].cat === "weapon") !== fam)) return null;
   const next = RARITIES[RARITIES.indexOf(rar) + 1]; if (!next || next === "EX") return null;
@@ -156,7 +172,7 @@ export function fuse(s: Save, uids: string[], rng: Rng): GearInst | null {
 }
 export function equip(s: Save, heroId: string, uid: string): boolean {
   const g = s.gear.find(x => x.uid === uid); if (!g || !s.heroes[heroId]) return false;
-  for (const l of Object.values(s.equip)) { for (const k of ["core", "weapon", "defense"] as const) if (l[k] === uid) delete l[k]; l.plaza = l.plaza.filter(u => u !== uid); }
+  for (const l of Object.values(s.equip)) { for (const k of ["core", "weapon", "defense", "special", "acc1", "acc2"] as const) if (l[k] === uid) delete l[k]; l.plaza = l.plaza.filter(u => u !== uid); }
   const l = (s.equip[heroId] ||= { plaza: [] }); const slot = slotOf(g.id);
   if (slot === "plaza") { if (l.plaza.length >= plazaSlots(s, heroId)) l.plaza.shift(); l.plaza.push(uid); }
   else l[slot] = uid;
@@ -164,7 +180,7 @@ export function equip(s: Save, heroId: string, uid: string): boolean {
 }
 export function unequip(s: Save, heroId: string, uid: string) {
   const l = s.equip[heroId]; if (!l) return;
-  for (const k of ["core", "weapon", "defense"] as const) if (l[k] === uid) delete l[k];
+  for (const k of ["core", "weapon", "defense", "special", "acc1", "acc2"] as const) if (l[k] === uid) delete l[k];
   l.plaza = l.plaza.filter(u => u !== uid);
 }
 
@@ -190,9 +206,20 @@ export function heroBase(def: HeroDef, h: HeroInst) {
 }
 const add = (m: ModMap, src: Record<string, number | undefined>, f = 1) => { for (const [k, v] of Object.entries(src)) if (v) m[k] = (m[k] || 0) + v * f; };
 
+/** The active world event (rotates every 30 real minutes; deterministic so everyone sees the same rotation). */
+export const EVENTS_PERIOD = EVENT_PERIOD_MS;
+/** In-game news, generated only from real save events. */
+export function pushNews(s: Save, key: string, ...a: (string | number)[]) { (s.news ||= []).unshift({ t: Date.now(), key, a }); if (s.news.length > 60) s.news.length = 60; }
+export function currentEvent(now = Date.now()) { return EVENTS[Math.floor(now / EVENT_PERIOD_MS) % EVENTS.length]; }
+export function nextEvent(now = Date.now()) { return EVENTS[(Math.floor(now / EVENT_PERIOD_MS) + 1) % EVENTS.length]; }
+export const hasTech = (s: Save, f: string) => (s.tech || []).some(t => TECH_BY[t]?.flag === f);
 export function heroEcon(s: Save, id: string): Econ {
   const def = HERO[id]; const e: Econ = { ...(def.passive.econ || {}) };
   if (def.passive.unlock && s.res.gdp >= def.passive.unlock.gdpAtLeast) for (const [k, v] of Object.entries(def.passive.unlock.econ || {})) (e as any)[k] = ((e as any)[k] || 0) + v;
+  const addE = (o?: Record<string, number>) => { for (const [k, v] of Object.entries(o || {})) (e as any)[k] = ((e as any)[k] || 0) + v; };
+  for (const t of s.tech || []) addE(TECH_BY[t]?.econ);
+  addE(currentEvent().econ);
+  e.gdp = (e.gdp || 0) + Math.min(ERA.maxEras, s.era || 0) * ERA.gdpPerEra;
   return e;
 }
 export function unlockActive(s: Save, id: string) { const u = HERO[id].passive.unlock; return !!u && s.res.gdp >= u.gdpAtLeast; }
@@ -206,10 +233,12 @@ export function heroMods(s: Save, id: string): { mods: ModMap; econ: Econ; base:
   add(mods, def.passive.mods || {});
   if (unlockActive(s, id)) add(mods, def.passive.unlock!.mods || {});
   const l = s.equip[id] || { plaza: [] };
-  for (const uid of [l.core, l.weapon, l.defense]) {
+  for (const uid of [l.core, l.weapon, l.defense, l.special]) {
     const g = s.gear.find(x => x.uid === uid); if (!g) continue;
     add(mods, gearMain(g, econ)); for (const [k, v] of g.subs) mods[k] = (mods[k] || 0) + v;
   }
+  for (const uid of [l.acc1, l.acc2]) { const g = s.gear.find(x => x.uid === uid); if (!g) continue; add(mods, gearMain(g, econ), 0.5); for (const [k, v] of g.subs) mods[k] = (mods[k] || 0) + v * 0.5; } // accessories at 50%
+  for (const t of s.tech || []) add(mods, TECH_BY[t]?.mods || {});
   const seen: Record<string, number> = {};
   for (const uid of l.plaza.slice(0, plazaSlots(s, id))) {
     const g = s.gear.find(x => x.uid === uid); if (!g) continue;
@@ -217,6 +246,7 @@ export function heroMods(s: Save, id: string): { mods: ModMap; econ: Econ; base:
     const f = Math.pow(CFG.gear.plazaStackDecay, n - 1) * (1 + (econ.plaza || 0)); // same-name copies decay
     add(mods, gearMain(g, econ), f); for (const [k, v] of g.subs) mods[k] = (mods[k] || 0) + v * f;
   }
+  for (const uid of [l.core, l.weapon, l.defense, ...l.plaza]) { const g = s.gear.find(x => x.uid === uid); const f = g && GEAR[g.id].special?.flag; if (f?.startsWith("trade:")) econ.trade = (econ.trade || 0) + +f.slice(6); }
   const c = cityEffects(s, econ);
   add(mods, c.mods);
   econ.drop = (econ.drop || 0) + c.drop;
@@ -373,14 +403,14 @@ export function specialization(c: CityState): District | null {
 }
 export function cityCost(s: Save, i: number, d: District, econ: Econ = {}) {
   const c = s.cities[i]; if (!c || c.d[d] >= CFG.city.maxDistrictLevel) return Infinity;
-  const discount = 1 - Math.min(0.3, (econ.city || 0) * 0.5);
+  const discount = (1 - Math.min(0.3, (econ.city || 0) * 0.5)) * (hasTech(s, "techZoning") ? 0.92 : 1) * (currentEvent().flag === "citySale" ? 0.8 : 1);
   return Math.round(CFG.city.costBase * Math.pow(CFG.city.costGrowth, c.d[d]) * (1 + CFG.city.cityTotalPenalty * cityTotal(c)) * stageScale(s.maxStage) ** 0.9 * discount);
 }
 export function upgradeCity(s: Save, i: number, d: District, econ: Econ = {}) {
   const cost = cityCost(s, i, d, econ); if (!isFinite(cost) || s.res.treasury < cost) return false;
   s.res.treasury -= cost; s.cities[i].d[d]++; return true;
 }
-export function maxRoutes(s: Save) { return Math.min(CFG.city.maxRoutes, Math.floor(s.cities.reduce((a, c) => a + c.d.trans, 0) / CFG.city.routesPerTransport)); }
+export function maxRoutes(s: Save) { return Math.min(CFG.city.maxRoutes + (hasTech(s, "techPorts") ? 1 : 0), Math.floor(s.cities.reduce((a, c) => a + c.d.trans, 0) / CFG.city.routesPerTransport) + (hasTech(s, "techPorts") ? 1 : 0)); }
 export function setRoute(s: Save, a: number, b: number): boolean {
   if (a === b || !s.cities[a] || !s.cities[b]) return false;
   const key = (x: [number, number]) => `${Math.min(...x)}-${Math.max(...x)}`;
@@ -393,7 +423,7 @@ export function setRoute(s: Save, a: number, b: number): boolean {
 /** Per-city multiplier: residential population × specialization × trade synergy (different specializations only). */
 export function cityMult(s: Save, i: number, econ: Econ = {}) {
   const c = s.cities[i]; const sp = specialization(c);
-  let m = (1 + CFG.city.perLevel.res * c.d.res) * (sp ? 1 + CFG.city.specializationBonus : 1) * (1 + (econ.city || 0));
+  let m = (1 + (CFG.city.perLevel.res + (hasTech(s, "techPop") ? 0.03 : 0)) * c.d.res) * (sp ? 1 + CFG.city.specializationBonus : 1) * (1 + (econ.city || 0));
   for (const [a, b] of s.routes) if (a === i || b === i) {
     const o = s.cities[a === i ? b : a]; const so = specialization(o);
     if (sp && so && sp !== so) m *= 1 + CFG.city.tradeRouteBonus * (1 + (econ.trade || 0)) * (1 + c.d.trans * 0.05);
@@ -464,13 +494,14 @@ export function pull(s: Save, p: Pool, n: 1 | 10, currency: "treasury" | "gold",
     const it = items[Math.floor(rng() * items.length)];
     const res: PullResult = { id: it.id, rarity: r };
     if (p === "civ") {
-      if (s.civs[it.id]) { const sh = CFG.rarity.shardsOnDupe[r]; s.civs[it.id].shards += sh; res.dupe = true; res.shards = sh; }
+      if (s.civs[it.id]) { const sh = Math.round(CFG.rarity.shardsOnDupe[r] * (hasTech(s, "techEpigraphy") ? 1.5 : 1)); s.civs[it.id].shards += sh; res.dupe = true; res.shards = sh; }
       else s.civs[it.id] = { shards: 0, awakened: false };
     } else if (p === "hero" || p === "city") {
       if (s.heroes[it.id]) { const sh = CFG.rarity.shardsOnDupe[r]; s.heroes[it.id].shards += sh; res.dupe = true; res.shards = sh; }
       else { s.heroes[it.id] = { id: it.id, level: 1, stars: 0, shards: 0 }; s.equip[it.id] ||= { plaza: [] }; }
     } else res.gear = addGear(s, it.id, rng);
     s.history.unshift({ pool: p, id: it.id, rarity: r, at: now }); out.push(res);
+    if ((p === "hero" || p === "city" || p === "civ") && ["UR", "LR", "EX"].includes(r)) pushNews(s, "pull", it.id, r);
   }
   s.history = s.history.slice(0, 200); s.stats.pulls += n;
   return out;
@@ -504,14 +535,15 @@ export function checkOvertakes(s: Save, world: WorldData): string[] {
   const below = rows.slice(me + 1).map(r => r.id);
   const fresh = below.filter(id => !s.overtaken.includes(id) && (world.countries[id]?.gdp ?? 0) > world.countries[s.country].gdp);
   s.overtaken.push(...fresh);
+  if (fresh.length) pushNews(s, "overtake", s.country, fresh.sort((a, b) => (world.countries[b].gdp) - (world.countries[a].gdp))[0]);
   return fresh.sort((a, b) => (world.countries[b].gdp) - (world.countries[a].gdp));
 }
 
 // ---------------- offline ----------------
 export function offlineGains(s: Save, now = Date.now()) {
-  const secs = Math.max(0, (now - s.lastSeen) / 1000);
+  const secs = Math.max(0, (now - s.lastSeen) / 1000); // a clock set backwards gives 0, never negative
   const capped = Math.min(secs, CFG.economy.offlineCapHours * 3600);
-  const eff = CFG.economy.offlineEfficiency;
+  const eff = CFG.economy.offlineEfficiency + (hasTech(s, "techLogistics") ? 0.1 : 0);
   return { secs, capped, treasury: s.rate.t * capped * eff, gdp: s.rate.g * capped * eff, hours: capped / 3600 };
 }
 export function applyOffline(s: Save, now = Date.now()) {
@@ -544,7 +576,7 @@ export function bossReward(s: Save, id: string, won: boolean, dmgFrac: number, r
   const b = BOSS[id], sc = stageScale(s.maxStage);
   if (!won) return { treasury: Math.round(CFG.stage.treasuryPerKill * sc * 20 * CFG.boss.consolationPerDamagePct * dmgFrac), gold: 0 };
   const lvl = s.bosses[id].level;
-  const r: BossReward = { treasury: Math.round(CFG.stage.treasuryPerKill * sc * 60 * (b.kind === "regional" ? 2 : 1)), gold: CFG.economy.goldPerBoss + (b.kind === "regional" ? 4 : 0) };
+  const r: BossReward = { treasury: Math.round(CFG.stage.treasuryPerKill * sc * 60 * (b.kind === "regional" ? 2 : 1) * (currentEvent().flag === "eventRecession" ? 1.3 : 1)), gold: CFG.economy.goldPerBoss + (b.kind === "regional" ? 4 : 0) };
   const minR = Math.min(5, 2 + Math.floor(lvl / 2) + (b.kind === "regional" ? 1 : 0)); // SR+ guaranteed, better with level
   const pool = [...LANDMARKS, ...WEAPONS.filter(w => GACHA_WEAPON_IDS.includes(w.id))].filter(g => RARITIES.indexOf(g.rarity) >= minR && RARITIES.indexOf(g.rarity) <= minR + 1);
   r.gear = addGear(s, pool[Math.floor(rng() * pool.length)].id, rng);
@@ -556,7 +588,7 @@ export function bossReward(s: Save, id: string, won: boolean, dmgFrac: number, r
   if (!s.titles.includes(title)) { s.titles.push(title); r.title = title; }
   return r;
 }
-export const BOSS_CITY: Record<string, string> = { shanghai: "C_SHA", tokyo: "C_TYO", newyork: "C_NYC", hongkong: "C_HKG", dubai: "C_DXB" };
+export const BOSS_CITY: Record<string, string> = { shanghai: "C_SHA", tokyo: "C_TYO", newyork: "C_NYC", hongkong: "C_HKG", dubai: "C_DXB", beijing: "C_BJS", shenzhen: "C_SZX", chongqing: "C_CKG", paris: "C_PAR", cairo: "C_CAI", istanbul: "C_IST" };
 export function addCityShards(s: Save, id: string, n: number) {
   if (s.heroes[id]) { s.heroes[id].shards += n; return; }
   s.cityShards[id] = (s.cityShards[id] || 0) + n;
@@ -564,6 +596,7 @@ export function addCityShards(s: Save, id: string, n: number) {
 }
 export function awakenCiv(s: Save, id: string): boolean { const c = s.civs[id]; if (!c || c.awakened || c.shards < CFG.civ.awakenShards) return false; c.shards -= CFG.civ.awakenShards; c.awakened = true; return true; }
 export function applyBossReward(s: Save, id: string, won: boolean, r: BossReward) {
+  if (won) pushNews(s, "boss", s.team?.slots.find(Boolean) || s.leader, id);
   s.res.treasury += r.treasury; s.res.gold += r.gold;
   if (won) { s.bosses[id].level++; s.bosses[id].wins++; s.stats.bossWins++; }
 }
@@ -573,7 +606,7 @@ export function applyBossReward(s: Save, id: string, won: boolean, r: BossReward
 export function syncKnowledge(s: Save, mainCorrect: number, mainAchievements: Record<string, number>, rng: Rng): { kp: number; granted: string[] } {
   const granted: string[] = [];
   if (s.kpSynced < 0) s.kpSynced = mainCorrect; // only answers after starting count
-  const kp = Math.max(0, mainCorrect - s.kpSynced); s.kpSynced = mainCorrect; s.res.kp += kp;
+  const kp = Math.max(0, mainCorrect - s.kpSynced); s.kpSynced = mainCorrect; s.res.kp += Math.round(kp * (hasTech(s, "techMaps") ? 1.2 : 1));
   if (mainAchievements.ONE_SWEEP && !s.linked.includes("ONE_SWEEP")) { s.linked.push("ONE_SWEEP"); addGear(s, "oneSweep", rng); granted.push("oneSweep"); }
   return { kp, granted };
 }
