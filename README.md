@@ -2,7 +2,7 @@
 
 **未来科技风网页地理竞技游戏 · A futuristic web geography battle game**
 
-🌐 **官网 / Play:** https://stepOnO927.github.io/geo-nexus/
+🌐 **官网 / Play:** https://stepono927.github.io/stepOnO927-geo-nexus/
 
 点亮地图、识别旗帜、在无边界地图上精确落点（计分精确到 0.1 分），并和朋友同屏对决。全部地理数据来自 Natural Earth、mledoze/countries、世界银行等可核查来源，不依赖任何 AI 接口。
 

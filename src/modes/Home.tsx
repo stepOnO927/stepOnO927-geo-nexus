@@ -97,7 +97,7 @@ export default function Home() {
       </section>
       <footer className="foot">
         <span>GEO//NEXUS · {L("开源网页地理游戏", "open-source web geography game")}</span>
-        <a href="https://github.com/stepOnO927/geo-nexus" target="_blank" rel="noreferrer">GitHub</a>
+        <a href="https://github.com/stepOnO927/stepOnO927-geo-nexus" target="_blank" rel="noreferrer">GitHub</a>
         <button className="linklike" onClick={() => go("/about")}>{L("数据来源", "Data sources")}</button>
       </footer>
     </div>

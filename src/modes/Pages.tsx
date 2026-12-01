@@ -116,7 +116,7 @@ export function AboutPage() {
         <h2>{L("数据来源", "Data sources")}</h2>
         <ul>{meta && Object.entries(meta.sources).map(([k, v]) => <li key={k}><b>{k}</b>: {v}</li>)}</ul>
         <p>{L("首都中文名、多首都规则、国旗难度分级为人工整理（见 scripts/curated.py），上游中文译名错误（如多米尼克/多米尼加）已修正。", "Chinese capital names, multi-capital rules and flag tiers are hand-curated (scripts/curated.py); upstream Chinese-name errors (e.g. Dominica vs Dominican Republic) are corrected.")}</p>
-        <p><a href="https://github.com/stepOnO927/geo-nexus" target="_blank" rel="noreferrer">github.com/stepOnO927/geo-nexus</a></p>
+        <p><a href="https://github.com/stepOnO927/stepOnO927-geo-nexus" target="_blank" rel="noreferrer">github.com/stepOnO927/stepOnO927-geo-nexus</a></p>
       </div>
     </div>
   );

@@ -11,7 +11,7 @@ GEO//NEXUS 的单人与同屏双人功能是纯静态站点，无服务端、无
 3. `bash scripts/build.sh` 构建到 `dist/`；
 4. 上传并部署到 GitHub Pages。
 
-首次启用：仓库 **Settings → Pages → Source** 选择 **GitHub Actions**。站点地址：`https://<用户名>.github.io/geo-nexus/`。
+首次启用：仓库 **Settings → Pages → Source** 选择 **GitHub Actions**。站点地址：`https://<用户名>.github.io/<仓库名>/`。
 
 所有资源使用相对路径，路由使用 `#/…`，因此部署在任何子路径下都能工作，刷新与深链接不会 404。
 
