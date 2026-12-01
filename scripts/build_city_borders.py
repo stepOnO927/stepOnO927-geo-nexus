@@ -69,12 +69,29 @@ CITY = {
     "C_BOM": ("datameet Municipal_Spatial_Data Mumbai/BMC_Wards.geojson — 24 wards", lambda: load(f"{H}/ext/datameet/Municipal_Spatial_Data/Mumbai/BMC_Wards.geojson")["features"]),
     "C_SAO": ("tbrugz/geodata-br geojs-35-mun.json — município de São Paulo (IBGE 3550308)", lambda: [f for f in load(f"{H}/ext/tbrugz/geodata-br/geojson/geojs-35-mun.json")["features"] if f["properties"].get("id") == "3550308"]),
     "C_SZX": ("lyhmyd1211/GeoMapData_CN citys/440300.json — 深圳市 9 districts (DataV)", lambda: load(f"{H}/ext/lyhmyd1211/GeoMapData_CN/citys/440300.json")["features"]),
+    # capitals that are not one admin-1 unit: dissolved outline also becomes the character body
+    "C_AMS": ("click_that_hood amsterdam.geojson (CBS wijk/buurt) dissolved", lambda: load(f"{CTH}/amsterdam.geojson")["features"]),
+    "C_MAD": ("click_that_hood madrid.geojson (Ayuntamiento de Madrid barrios) dissolved", lambda: load(f"{CTH}/madrid.geojson")["features"]),
+    "C_LON": ("Natural Earth 10m admin-1, region = Greater London (33 boroughs) dissolved", lambda: [f for f in load(f"{H}/src-data/ne/geojson/ne_10m_admin_1_states_provinces.geojson")["features"] if f["properties"]["adm0_a3"] == "GBR" and f["properties"].get("region") == "Greater London"]),
 }
+AS_BODY = {"C_AMS", "C_MAD", "C_LON"}
+
+def face_of(path):
+    """eye anchor = deepest interior point (distance transform), biased slightly upward"""
+    img = np.zeros((101, 101), np.uint8)
+    for seg in path.split("Z"):
+        pts = [tuple(map(float, p.split(","))) for p in seg.replace("M", "").split("L") if "," in p]
+        if len(pts) > 2: cv2.fillPoly(img, [np.array(pts, np.int32)], 255)
+    d = cv2.distanceTransform(img, cv2.DIST_L2, 5)
+    yy = np.arange(101).reshape(-1, 1) * 0.03
+    y, x = np.unravel_index(np.argmax(d - yy), d.shape)
+    return [int(x), int(y), round(float(d[y, x]), 1)]
 
 w = load(W)
 for cid, (src, get) in CITY.items():
     feats = get(); assert feats, cid
     w["cityChars"][cid]["border"] = dissolve(feats)
     w["cityChars"][cid]["borderSrc"] = src
+    if cid in AS_BODY: w["cityChars"][cid]["body"] = w["cityChars"][cid]["border"]; w["cityChars"][cid]["face"] = face_of(w["cityChars"][cid]["border"])
     print(cid, len(feats), "features →", w["cityChars"][cid]["border"].count("M"), "part(s),", len(w["cityChars"][cid]["border"]), "chars")
 json.dump(w, open(W, "w", encoding="utf-8"), ensure_ascii=False, separators=(",", ":"))

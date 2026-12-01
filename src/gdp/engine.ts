@@ -1,6 +1,7 @@
 // GDP WARS game state + systems (pure functions over a Save; UI calls these).
 import { CITY_CHARS, CIVS, FORMATIONS, BOSS_PHASES, type CityCharDef, type CivDef } from "./content2";
 import { TECH_BY, EVENTS, EVENT_PERIOD_MS, HIDDEN, ERA, SETS } from "./metadata";
+import { LIMITED } from "./content6";
 import { DEFAULT_TACTICS, type Tactics } from "./war";
 import { CFG, RARITIES, stageScale, type Rarity } from "./config";
 import { HEROES, LANDMARKS, WEAPONS, MONSTERS, BOSSES, GACHA_WEAPON_IDS, CAT_SLOT, SUB_POOL, SUB_RANGE, type HeroDef, type GearDef, type Econ, type Slot, type BossDef } from "./content";
@@ -59,7 +60,7 @@ export function cityHeroDef(c: CityCharDef): HeroDef {
     weak: ["城市角色：数据为城市人口与所属国家/地区人均 GDP（口径见数据说明）。", "City character: city population + national/territory GDP per capita (see data notes)."], anim: c.anim };
 }
 export const STARTERS = HEROES.filter(h => h.starter).map(h => h.id);
-export const HERO = Object.fromEntries([...HEROES, ...CITY_CHARS.map(cityHeroDef), ...HIDDEN.map(h => h.hero)].map(h => [h.id, h])) as Record<string, HeroDef>;
+export const HERO = Object.fromEntries([...HEROES, ...CITY_CHARS.map(cityHeroDef), ...HIDDEN.map(h => h.hero), ...LIMITED.map(l => l.hero)].map(h => [h.id, h])) as Record<string, HeroDef>;
 export const GEAR = Object.fromEntries([...LANDMARKS, ...WEAPONS].map(g => [g.id, g])) as Record<string, GearDef>;
 export const BOSS = Object.fromEntries(BOSSES.map(b => [b.id, b])) as Record<string, BossDef>;
 
@@ -384,6 +385,8 @@ export function talismanCandidates(world: WorldData): Shape[] {
   // EX characters can never come out of a talisman
   for (const h of HEROES) if (h.rarity !== "EX" && world.bodies[h.id]) out.push(makeCandidate(h.id, h.rarity, parseBody(world.bodies[h.id])));
   for (const c of CITY_CHARS) { const cc = (world as any).cityChars?.[c.id]; const b = cc?.body || cc?.border; if (b && c.rarity !== "EX") out.push(makeCandidate(c.id, c.rarity, parseBody(b))); }
+  // 绝版 characters: talisman-only
+  for (const l of LIMITED) if (world.bodies[l.id]) out.push(makeCandidate(l.id, l.hero.rarity, parseBody(world.bodies[l.id])));
   return (CANDS = out);
 }
 export interface TalismanResult extends Verdict { dupe?: boolean; shards?: number }

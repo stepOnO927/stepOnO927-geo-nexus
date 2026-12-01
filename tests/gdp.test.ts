@@ -242,7 +242,7 @@ test("talisman: every player starts with one; old saves get one", () => {
 test("talisman: a careful sketch of the main landmass finds the right outline (≥ 90% top-1)", () => {
   const cands = E.talismanCandidates(world as any); const rng = mulberry32(4);
   // every non-EX country and all 25 cities (10 of them via imported city borders); no EX at all
-  expect(cands.length).toBe(HEROES.filter(h => h.rarity !== "EX").length + 25);
+  expect(cands.length).toBe(HEROES.filter(h => h.rarity !== "EX").length + Object.keys((world as any).cityChars).length + 1); // + 绝版 USSR
   expect(cands.some(c => c.rarity === "EX")).toBe(false);
   let ok = 0; for (const c of cands) { const v = judge(drawingShape(tSketch(c.id, rng))!, cands); if (v.ranking[0].id === c.id) ok++; }
   expect(ok / cands.length).toBeGreaterThanOrEqual(0.9);
@@ -275,4 +275,24 @@ test("talisman: using it consumes one, grants the match, duplicate gives double 
   s.items.talisman = 1; const r2 = E.useTalisman(s, world as any, tSketch("ITA", rng)) as E.TalismanResult;
   expect(r2.dupe).toBe(true); expect(r2.shards).toBe(CFG.rarity.shardsOnDupe.SSR * 2);
   s.items.talisman = 1; expect(E.useTalisman(s, world as any, [[[0, 0], [1, 0], [0, 1]]])).toBe("tooSmall"); expect(s.items.talisman).toBe(1);
+});
+
+test("capitals: Washington, Beijing, Amsterdam, Moscow … are in the city pool and the talisman pool", () => {
+  const cands = E.talismanCandidates(world as any); const pool = E.poolItems("city").map(x => x.id);
+  for (const id of ["C_WAS", "C_BJS", "C_AMS", "C_MOW", "C_BER", "C_LON", "C_MAD", "C_DEL", "C_MEX", "C_BUE", "C_CBR", "C_OSL"]) {
+    expect(pool).toContain(id); expect(cands.some(c => c.id === id)).toBe(true);
+    const cc = (world as any).cityChars[id]; expect(cc.body.length).toBeGreaterThan(50); expect(cc.pop).toBeGreaterThan(100000);
+  }
+  expect(Object.keys((world as any).cityChars).length).toBe(43);
+});
+test("绝版 USSR: talisman-only, never in a summon pool, strict LR check", () => {
+  const all = (["hero", "landmark", "weapon", "city", "civ"] as const).flatMap(p => E.poolItems(p).map(x => x.id));
+  expect(all).not.toContain("X_USSR");
+  expect(E.HERO.X_USSR.rarity).toBe("LR");
+  const cands = E.talismanCandidates(world as any); expect(cands.some(c => c.id === "X_USSR")).toBe(true);
+  const s = E.newSave("KIR", world, 3, 0);
+  const sk = (id: string) => { const main = parseBody(world.bodies[id]).sort((a, b) => tArea(b) - tArea(a))[0]; const L = [0]; for (let i = 1; i <= main.length; i++) L.push(L[i - 1] + Math.hypot(main[i % main.length][0] - main[i - 1][0], main[i % main.length][1] - main[i - 1][1]));
+    const out: Pt[] = []; let j = 0; for (let k = 0; k < 120; k++) { const t = (k / 120) * L[main.length]; while (L[j + 1] < t) j++; const f = (t - L[j]) / ((L[j + 1] - L[j]) || 1); const a = main[j], b = main[(j + 1) % main.length]; out.push([(a[0] + (b[0] - a[0]) * f) * 4, (a[1] + (b[1] - a[1]) * f) * 4]); } return [out]; };
+  const r = E.useTalisman(s, world as any, sk("X_USSR")) as E.TalismanResult; expect(r.id).toBe("X_USSR"); expect(s.heroes.X_USSR).toBeTruthy();
+  s.items.talisman = 1; const r2 = E.useTalisman(s, world as any, sk("RUS")) as E.TalismanResult; expect(r2.id).not.toBe("X_USSR"); // drawing Russia is not the USSR
 });

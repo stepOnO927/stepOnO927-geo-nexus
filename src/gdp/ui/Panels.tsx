@@ -1,3 +1,4 @@
+import { LIMITED } from "../content6";
 import React, { useMemo, useState } from "react";
 import { CFG, GRADES, RARITIES, type Grade } from "../config";
 import * as E from "../engine";
@@ -42,7 +43,8 @@ export function RosterPanel() {
   const def = E.HERO[sel], inst = s.heroes[sel];
   const owned = !!inst;
   const fin = owned ? Q.heroFinalV2(s, sel) : null;
-  const order = [...HEROES, ...CITY_CHARS.map(c => E.HERO[c.id])].sort((a, b) => (s.heroes[b.id] ? 1 : 0) - (s.heroes[a.id] ? 1 : 0) || RARITIES.indexOf(b.rarity) - RARITIES.indexOf(a.rarity));
+  const specials = [...new Set([...Object.keys(s.heroes).filter(id => id.startsWith("X_")), ...LIMITED.map(l => l.id)])].map(id => E.HERO[id]).filter(Boolean);
+  const order = [...HEROES, ...CITY_CHARS.map(c => E.HERO[c.id]), ...specials].sort((a, b) => (s.heroes[b.id] ? 1 : 0) - (s.heroes[a.id] ? 1 : 0) || RARITIES.indexOf(b.rarity) - RARITIES.indexOf(a.rarity));
   return (
     <div className="panel two">
       <div className="grid-heroes">
@@ -50,7 +52,7 @@ export function RosterPanel() {
           <button key={h.id} className={`hcard r-${h.rarity} ${sel === h.id ? "on" : ""} ${s.heroes[h.id] ? "" : "locked"}`} onClick={() => setSel(h.id)}>
             <Hero id={h.id} size={70} />
             <b>{hname(h.id, lang)}</b><small className={`rar r-${h.rarity}`}>{h.rarity}</small>
-            {s.heroes[h.id] ? <em>Lv{s.heroes[h.id].level} {"★".repeat(s.heroes[h.id].stars)}</em> : <em>{L("未获得", "Not owned")}</em>}
+            {s.heroes[h.id] ? <em>Lv{s.heroes[h.id].level} {"★".repeat(s.heroes[h.id].stars)}</em> : <em>{h.id.startsWith("X_") && LIMITED.some(l => l.id === h.id) ? L("绝版 · 仅鬼画符", "Out of print · talisman only") : L("未获得", "Not owned")}</em>}
             {s.team.slots.includes(h.id) && <i className="lead">{L("出战", "In squad")}</i>}
           </button>))}
       </div>

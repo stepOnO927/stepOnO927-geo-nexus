@@ -87,3 +87,14 @@
 
 合并方法：在本地等积投影下用 OpenCV 栅格化全部子区域，闭运算填补缝隙，提取外轮廓并简化，归一化到 100×100。
 
+## 首都轮廓与绝版角色
+
+| 内容 | 来源 |
+|---|---|
+| 华盛顿、莫斯科、柏林、维也纳、布鲁塞尔、布拉格、布宜诺斯艾利斯、墨西哥城、堪培拉（首都领地）、波哥大、德里（首都辖区）、曼谷、布达佩斯、雅加达、奥斯陆 | Natural Earth 10m admin-1（公有领域），各自为独立一级行政区 |
+| 伦敦 | Natural Earth admin-1 中 region = Greater London 的 33 个自治市合并 |
+| 阿姆斯特丹 | click_that_hood `amsterdam.geojson`（CBS 街区，97 个合并） |
+| 马德里 | click_that_hood `madrid.geojson`（马德里市政府街区，128 个合并） |
+| 人口 | Natural Earth populated places POP_MAX（城市群口径） |
+| 苏联轮廓 | aourednik/historical-basemaps `world_1960.geojson`，NAME = USSR（GPL-3.0） |
+

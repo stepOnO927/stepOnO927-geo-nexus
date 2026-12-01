@@ -273,6 +273,26 @@ CITIES = {
     "C_PAR": ("Paris", "FRA", "admin-1 FR-75 (Paris)", a1(lambda q: q["iso_3166_2"] == "FR-75")),
     "C_CAI": ("Cairo", "EGY", "admin-1 EG-C (Cairo governorate)", a1(lambda q: q["iso_3166_2"] == "EG-C")),
     "C_SEL": ("Seoul", "KOR", "admin-1 KR-11", a1(lambda q: q["iso_3166_2"] == "KR-11")),
+    # CAPITALS update: 18 capitals (outline = admin-1 where the capital is its own unit; Amsterdam,
+    # Madrid and London are dissolved from sub-units by scripts/build_city_borders.py)
+    "C_WAS": ("Washington,  D.C.", "USA", "admin-1 US-DC", a1(lambda q: q["iso_3166_2"] == "US-DC")),
+    "C_MOW": ("Moscow", "RUS", "admin-1 Moskva (federal city)", a1(lambda q: q["adm0_a3"] == "RUS" and q["name"] == "Moskva")),
+    "C_AMS": ("Amsterdam", "NLD", "CBS neighbourhoods (dissolved, build_city_borders.py)", None),
+    "C_BER": ("Berlin", "DEU", "admin-1 DE-BE", a1(lambda q: q["iso_3166_2"] == "DE-BE")),
+    "C_VIE": ("Vienna", "AUT", "admin-1 AT-9 (Wien)", a1(lambda q: q["iso_3166_2"] == "AT-9")),
+    "C_BRU": ("Brussels", "BEL", "admin-1 BE-BRU", a1(lambda q: q["iso_3166_2"] == "BE-BRU")),
+    "C_PRG": ("Prague", "CZE", "admin-1 Prague", a1(lambda q: q["adm0_a3"] == "CZE" and q["name"] == "Prague")),
+    "C_BUE": ("Buenos Aires", "ARG", "admin-1 AR-C (Ciudad Autónoma)", a1(lambda q: q["iso_3166_2"] == "AR-C")),
+    "C_MEX": ("Mexico City", "MEX", "admin-1 Distrito Federal (CDMX)", a1(lambda q: q["iso_3166_2"] == "MX-DIF")),
+    "C_CBR": ("Canberra", "AUS", "admin-1 AU-ACT (Australian Capital Territory)", a1(lambda q: q["iso_3166_2"] == "AU-ACT")),
+    "C_BOG": ("Bogota", "COL", "admin-1 Bogotá D.C.", a1(lambda q: q["adm0_a3"] == "COL" and q["name"] == "Bogota")),
+    "C_DEL": ("Delhi", "IND", "admin-1 IN-DL (NCT of Delhi)", a1(lambda q: q["iso_3166_2"] == "IN-DL")),
+    "C_BKK": ("Bangkok", "THA", "admin-1 TH-10 (Bangkok Metropolis)", a1(lambda q: q["iso_3166_2"] == "TH-10")),
+    "C_MAD": ("Madrid", "ESP", "Ayuntamiento de Madrid barrios (dissolved, build_city_borders.py)", None),
+    "C_LON": ("London", "GBR", "admin-1 Greater London boroughs (dissolved, build_city_borders.py)", None),
+    "C_BUD": ("Budapest", "HUN", "admin-1 HU-BU", a1(lambda q: q["iso_3166_2"] == "HU-BU")),
+    "C_JKT": ("Jakarta", "IDN", "admin-1 ID-JK (Jakarta Raya)", a1(lambda q: q["iso_3166_2"] == "ID-JK")),
+    "C_OSL": ("Oslo", "NOR", "admin-1 NO-03", a1(lambda q: q["iso_3166_2"] == "NO-03")),
 }
 NATIONAL = {"HKG": "CHN", "MAC": "CHN"}  # GDP per capita proxy for SARs uses their own WB series below
 city_out = {}
@@ -317,6 +337,12 @@ for cid, (fn, nm, year) in CIVS.items():
 
 w = load(os.path.join(OUT, "world.json"))
 w["stats"] = stats; w["statsYear"] = YEAR; w["cityChars"] = city_out
+# 绝版 character: the Soviet Union as drawn in historical-basemaps world_1960 (GPL-3.0)
+_ussr = []
+for f in load(f"{HB}/world_1960.geojson")["features"]:
+    if f["properties"].get("NAME") == "USSR":
+        gg = f["geometry"]; _ussr += gg["coordinates"] if gg["type"] == "MultiPolygon" else [gg["coordinates"]]
+w["bodies"]["X_USSR"] = outline(_ussr, keep_km=9000, min_frac=0.01, eps=0.6); w["faces"]["X_USSR"] = face(w["bodies"]["X_USSR"])
 json.dump(w, open(os.path.join(OUT, "world.json"), "w"), ensure_ascii=False, separators=(",", ":"))
 json.dump({"license": "GPL-3.0 (derived from aourednik/historical-basemaps)", "civs": civ_out}, open(os.path.join(OUT, "civs.json"), "w"), ensure_ascii=False, separators=(",", ":"))
 print("stats", len(stats), "non-uniform:", {k: (v["year"], v["src"][:12]) for k, v in stats.items() if not v["uniform"]})

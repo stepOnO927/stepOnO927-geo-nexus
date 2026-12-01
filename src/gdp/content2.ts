@@ -1,6 +1,7 @@
 // UPDATE II content: city characters, ancient civilisations, bonds, skill trees,
 // summon units and multi-phase bosses. Every entry is executed by war.ts.
 import { CITY_X, CITY_NAME_X } from "./content3";
+import { CITY_Y, CITY_NAME_Y } from "./content6";
 import type { Rarity, Grade } from "./config";
 import type { Effect, Mods, AnimStyle } from "./content";
 
@@ -256,6 +257,7 @@ export interface CityCharDef { id: string; rarity: Rarity; title: [string, strin
   active: { name: [string, string]; desc: [string, string]; cd: number; fx: Fx[] }; ult: { name: [string, string]; desc: [string, string]; fx: Fx[] }; anim: AnimStyle; boss?: string }
 export const CITY_CHARS: CityCharDef[] = [
   ...(CITY_X as CityCharDef[]),
+  ...(CITY_Y as CityCharDef[]),
   { id: "C_SHA", rarity: "LR", title: ["东方金融城", "Finance City of the East"], role: ["金融护盾 · 贸易 · 摩天楼连击", "Finance shields · trade · tower combos"], build: "tank", emblem: "original", color: "#ff6b9a", glyph: "沪", boss: "shanghai",
     hp: 170, def: 9, extra: { combo: 0.1 }, grade: { atk: "A", hp: "S", def: "A", spd: "B" },
     passive: { name: ["国际金融中心", "Global Finance Centre"], desc: ["击杀收益的 5% 转化为全队护盾。", "5% of kill loot becomes team shields."], flag: "lootShield" },
@@ -484,6 +486,7 @@ export const BOSS_PHASES: Record<string, Phase[]> = {
 
 export const CITY_NAME: Record<string, [string, string]> = {
   ...CITY_NAME_X,
+  ...CITY_NAME_Y,
   C_SHA: ["上海", "Shanghai"], C_TYO: ["东京", "Tokyo"], C_NYC: ["纽约", "New York"], C_HKG: ["香港", "Hong Kong"], C_DXB: ["迪拜", "Dubai"], C_LAS: ["拉斯维加斯", "Las Vegas"],
   C_VCE: ["威尼斯", "Venice"], C_VAT: ["梵蒂冈城", "Vatican City"], C_MFM: ["澳门", "Macau"], C_REK: ["雷克雅未克", "Reykjavík"], C_MCO: ["摩纳哥", "Monaco"], C_IST: ["伊斯坦布尔", "Istanbul"],
 };

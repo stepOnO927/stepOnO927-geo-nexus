@@ -15,6 +15,7 @@ import { CountryChar, Monster, BossBody, type Pose } from "./Char";
 import { useGame, fmtNum, hname } from "./GdpApp";
 import * as M from "../meta";
 import { SLOT_STAGES, HIDDEN } from "../metadata";
+import { LIMITED } from "../content6";
 import { SceneView } from "./Scene";
 import { BOSS_SCENE } from "./Stages";
 import { SCENE } from "../stages";
@@ -52,7 +53,7 @@ const WEAPON_ICON: Record<string, string> = { calculator: "🧮", stamp: "🔖",
 export function Hero({ id, pose = "idle", size = 96, flip }: { id: string; pose?: Pose; size?: number; flip?: boolean }) {
   const { s, world } = useGame();
   const { body, face } = bodyOf(world, id);
-  const c = Q.isCity(id) ? E.CITY[id] : null; const hid = HIDDEN.find(h => h.id === id);
+  const c = Q.isCity(id) ? E.CITY[id] : null; const hid = HIDDEN.find(h => h.id === id) || LIMITED.find(l => l.id === id);
   const w = s.gear.find(g => g.uid === s.equip[id]?.weapon)?.id;
   if (hid) return <CountryChar id={id} body={body} face={face} anim={E.HERO[id].anim} pose={pose} size={size} flip={flip} emblem={{ color: hid.color, glyph: hid.glyph }} weapon={w ? WEAPON_ICON[w] : undefined} />;
   return <CountryChar id={id} body={body} face={face} anim={E.HERO[id].anim} pose={pose} size={size} flip={flip}
@@ -117,7 +118,7 @@ function drawProjectiles(ctx: CanvasRenderingContext2D, war: War, k: number) {
         const w = 22 * big, h = 15 * big; const im = flagImg(p.flag);
         if (p.kind === "delayed") { ctx.strokeStyle = "rgba(255,255,255,.7)"; ctx.beginPath(); ctx.arc(0, 0, 14, 0, 7); ctx.stroke(); }
         if (im) ctx.drawImage(im, -w / 2, -h / 2, w, h);
-        else { const civ = p.flag.startsWith("civ:") ? E.CIV[p.flag.slice(4)] : null; const city = p.flag.startsWith("city:") ? E.CITY[p.flag.slice(5)] : null;
+        else { const civ = p.flag.startsWith("civ:") ? E.CIV[p.flag.slice(4)] : null; const city = p.flag.startsWith("city:") ? (E.CITY[p.flag.slice(5)] || LIMITED.find(l => l.id === p.flag.slice(5))) : null;
           ctx.fillStyle = civ?.color || city?.color || "#ddd"; ctx.fillRect(-w / 2, -h / 2, w, h); ctx.fillStyle = "#fff"; ctx.font = `bold ${10 * big}px sans-serif`; ctx.textAlign = "center"; ctx.fillText(civ?.emblem || city?.glyph || "★", 0, 4 * big); }
         ctx.strokeStyle = "#1b1b2f"; ctx.lineWidth = 1.5; ctx.strokeRect(-w / 2, -h / 2, w, h);
       }

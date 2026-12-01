@@ -12,8 +12,8 @@ import { Hero } from "./War";
 export const ITEMS: Record<string, { icon: string; name: [string, string]; rarity: Rarity; desc: [string, string]; how: [string, string] }> = {
   talisman: {
     icon: "📜", name: ["鬼画符", "Ghost Talisman"], rarity: "LR",
-    desc: ["在符纸上画出一个国家或城市的边界，符咒会判定最像的那一个并把它召唤给你。大小和比例都没关系，可以多笔画群岛。UR / LR 判定特别严格：画得不够像就会落到下一个最像的角色。EX 角色不会出现在鬼画符里。已拥有则转为双倍碎片。",
-      "Draw the border of a country or city on the talisman; it summons whichever outline matches best. Size and proportions don't matter, and several strokes make an archipelago. UR / LR are judged strictly — if the drawing isn't close enough you get the next-best match. EX characters never come from a talisman. Duplicates give double shards."],
+    desc: ["在符纸上画出一个国家或城市的边界，符咒会判定最像的那一个并把它召唤给你。大小和比例都没关系，可以多笔画群岛。UR / LR 判定特别严格：画得不够像就会落到下一个最像的角色。EX 角色不会出现在鬼画符里。☭ 绝版角色「苏联」不在任何召唤池中，只能在这里画出 1960 年的苏联疆域获得。已拥有则转为双倍碎片。",
+      "Draw the border of a country or city on the talisman; it summons whichever outline matches best. Size and proportions don't matter, and several strokes make an archipelago. UR / LR are judged strictly — if the drawing isn't close enough you get the next-best match. EX characters never come from a talisman. ☭ The out-of-print Soviet Union is in no summon pool — draw its 1960 borders here to get it. Duplicates give double shards."],
     how: ["极稀有：新玩家赠送 1 张；每通关 100 关得 1 张；击败 Boss 有 1% 概率掉落。", "Very rare: 1 for every new player; 1 per 100 stages cleared; 1% drop from boss wins."],
   },
 };
@@ -170,7 +170,7 @@ function TalismanDraw({ onClose }: { onClose: () => void }) {
       {phase === "show" && res && <SummonShow rarity={res.rarity} hero={res.id} onDone={() => setPhase("done")} />}
       {phase === "done" && res && <div className="fu-result">
         <Hero id={res.id} pose="victory" size={130} />
-        <h2><i className={`rar r-${res.rarity}`}>{res.rarity}</i> {nm(res.id)}</h2>
+        <h2><i className={`rar r-${res.rarity}`}>{res.rarity}</i> {nm(res.id)}{res.id.startsWith("X_") && <span className="limited-tag">{L("绝版", "OUT OF PRINT")}</span>}</h2>
         <p>{L("相似度", "Similarity")} {(res.score * 100).toFixed(1)}%</p>
         <p>{res.dupe ? L(`已拥有 → 碎片 +${res.shards}`, `Already owned → shards +${res.shards}`) : L("新角色加入！", "New character joined!")}</p>
         <button className="gbtn primary big" onClick={onClose}>{L("完成", "Done")}</button>
