@@ -3,7 +3,7 @@
 // changes, cartoon (non-destructive) prop reactions, easter eggs and the
 // environment HUD (warnings, bills, pop-up shop, machine). All scene data comes
 // from stages.ts; the battle logic for each mechanic lives in env.ts.
-import React, { useEffect, useMemo, useRef, useState } from "react";
+import React, { useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { SCENE, MECHS, WEATHER, BILLS, SHOP_ITEMS, DEFAULT_PARALLAX, isDark, type SceneDef, type Weather, type Prop } from "../stages";
 import { War, W, LANES, laneCenter } from "../war";
 import { useLang } from "../../ui/common";
@@ -105,6 +105,112 @@ function Mid({ s, dark, phase }: { s: SceneDef; dark: boolean; phase: number }) 
   return <g className={`mid mid-${s.mid}`}>{landmark[s.mid] || landmark.towers}{s.id === "chongqing" && phase > 0 && <g className="extra-floor"><rect x="0" y="200" width="1000" height="14" fill="#9c8f84" {...st} /><text x="900" y="194" fontSize="14" fill="#fff">18F</text></g>}</g>;
 }
 
+// ---------------- horizon composition ----------------
+// The scene is split at a horizon: scenery (far + structures) stands ON the horizon, the
+// battlefield is a perspective ground plane below it, and the four battle lanes are mapped
+// onto that plane so every fighter stands on the ground (see BAND / laneCenter in war.ts).
+export const HZ = 0.44;                     // horizon height (fraction of scene height)
+export const BAND = { t: 0.332, h: 0.708 }; // war-space y 0..420 → scene fraction t + h·y/420
+export const warYToScene = (y: number) => BAND.t + BAND.h * (y / W.height);
+type GroundKind = "grass" | "sand" | "paved" | "stone" | "snow" | "metal" | "regolith" | "road";
+export function groundKind(s: SceneDef): GroundKind {
+  if (["siberia", "antarctica", "research"].includes(s.id)) return "snow";
+  if (["iss", "controlcenter", "insidemap", "blackhole", "futurecity"].includes(s.id)) return "metal";
+  if (["moonbase", "mars"].includes(s.id)) return "regolith";
+  if (s.id === "tunnel") return "road";
+  if (["andes", "iceland", "machu"].includes(s.id)) return "stone";
+  const n = parseInt(s.ground.slice(1), 16), r = n >> 16, g = (n >> 8) & 255, b = n & 255;
+  if (g > r + 6 && g > b + 6) return "grass";
+  if (s.cat === "city" || s.cat === "civic" || s.cat === "town") return s.far === "sea" && s.cat === "town" ? "sand" : "paved";
+  if (s.cat === "history") return "stone";
+  if (s.cat === "special") return "paved";
+  return "sand";
+}
+
+function Ground({ s, w, h, uid }: { s: SceneDef; w: number; h: number; uid: string }) {
+  const hz = h * HZ, G = s.ground, kind = groundKind(s), r = rnd(hash(s.id) + 99);
+  const yAt = (t: number) => hz + (h - hz) * t;          // t: 0 at horizon → 1 at the front edge
+  const sc = (t: number) => 0.28 + 0.95 * t;              // perspective size factor
+  const vp = { x: w / 2, y: hz - (h - hz) * 1.6 };        // vanishing point (above horizon)
+  const els: React.ReactNode[] = [];
+  // lane bands (alternating subtle tint) — boundaries are the real war lanes
+  const bounds = [130, 220, 310].map(y => warYToScene(y) * h);
+  const rows = [hz, ...bounds, h];
+  const laneTint = kind === "grass" ? ["rgba(255,255,255,.07)", "rgba(0,0,0,.05)"] : kind === "metal" ? ["rgba(80,200,255,.05)", "rgba(0,0,0,.12)"] : ["rgba(255,255,255,.04)", "rgba(0,0,0,.045)"];
+  rows.slice(0, -1).forEach((y0, i) => els.push(<rect key={"ln" + i} x="0" y={y0} width={w} height={rows[i + 1] - y0} fill={laneTint[i % 2]} />));
+  const conv = (n: number, color: string, sw = 1) => { const out: React.ReactNode[] = []; for (let i = -n; i <= n * 2; i++) { const xb = (i / n) * w; const t0 = 0; const x0 = vp.x + (xb - vp.x) * ((hz - vp.y) / (h - vp.y)); out.push(<line key={"cv" + i} x1={x0} y1={yAt(t0)} x2={xb} y2={h} stroke={color} strokeWidth={sw} />); } return out; };
+  const hlines = (n: number, color: string, sw = 1) => Array.from({ length: n }, (_, i) => { const t = Math.pow((i + 1) / n, 1.7); return <line key={"hl" + i} x1="0" x2={w} y1={yAt(t)} y2={yAt(t)} stroke={color} strokeWidth={sw * sc(t)} />; });
+  const scatter = (n: number, fn: (x: number, y: number, k: number, i: number) => React.ReactNode, bias = 0.75) => Array.from({ length: n }, (_, i) => { const t = Math.pow(r(), bias); return fn(r() * w, yAt(t), sc(t), i); });
+  switch (kind) {
+    case "grass":
+      els.push(...scatter(Math.round(w / 6), (x, y, k, i) => <path key={"g" + i} d={`M${x} ${y}l${-3 * k} ${-8 * k}M${x} ${y}l0 ${-10 * k}M${x} ${y}l${3 * k} ${-8 * k}`} stroke={shade(G, 0.68)} strokeWidth={1.6 * k} strokeLinecap="round" />));
+      els.push(...scatter(Math.round(w / 40), (x, y, k, i) => <circle key={"f" + i} cx={x} cy={y - 4 * k} r={2.6 * k} fill={["#fff", "#ffe14d", "#ff8fb8", "#b48cff"][i % 4]} stroke="#0002" />, 0.9));
+      break;
+    case "sand":
+      els.push(...scatter(Math.round(w / 14), (x, y, k, i) => <path key={"rp" + i} d={`M${x - 22 * k} ${y}q${11 * k} ${-5 * k} ${22 * k} 0t${22 * k} 0`} stroke={shade(G, 0.84)} strokeWidth={1.4 * k} fill="none" strokeLinecap="round" />, 0.8));
+      els.push(...scatter(Math.round(w / 60), (x, y, k, i) => <ellipse key={"pb" + i} cx={x} cy={y} rx={4 * k} ry={2.4 * k} fill={i % 3 ? shade(G, 0.78) : "#fff7ec"} />, 0.9));
+      if (s.far === "sea") els.push(<rect key="wet" x="0" y={hz} width={w} height={(h - hz) * 0.07} fill={shade(G, 0.86)} />,
+        <path key="foam" className="foam" d={`M0 ${hz + 3}` + Array.from({ length: Math.ceil(w / 60) + 1 }, (_, i) => `q15 ${i % 2 ? 4 : -4} 30 0t30 0`).join("")} stroke="#fff" strokeWidth="3" fill="none" opacity=".85" />);
+      break;
+    case "paved": {
+      els.push(<rect key="walk" x="0" y={hz} width={w} height={(h - hz) * 0.085} fill={shade(G, 1.12)} />, <rect key="curb" x="0" y={hz + (h - hz) * 0.085} width={w} height={3} fill={shade(G, 0.7)} />);
+      els.push(...hlines(9, "rgba(0,0,0,.09)"), ...conv(9, "rgba(0,0,0,.07)"));
+      bounds.forEach((y, i) => { const t = (y - hz) / (h - hz), k = sc(t); els.push(<line key={"dash" + i} x1="0" x2={w} y1={y} y2={y} stroke={i === 1 ? "#ffd94a" : "#ffffff"} strokeOpacity=".55" strokeWidth={3 * k} strokeDasharray={`${28 * k} ${22 * k}`} />); });
+      break; }
+    case "road":
+      els.push(<rect key="asph" x="0" y={hz} width={w} height={h - hz} fill="#2d3238" opacity=".85" />);
+      bounds.forEach((y, i) => { const k = sc((y - hz) / (h - hz)); els.push(<line key={"rd" + i} x1="0" x2={w} y1={y} y2={y} stroke="#ffd94a" strokeOpacity=".7" strokeWidth={3 * k} strokeDasharray={`${30 * k} ${24 * k}`} />); });
+      els.push(<rect key="glow" x="0" y={hz} width={w} height="4" fill="#9ad7ff" opacity=".6" />);
+      break;
+    case "stone": {
+      let t = 0.02, row = 0;
+      while (t < 1) { const dt = 0.035 + 0.09 * t, k = sc(t); let x = -r() * 80 * k; const y0 = yAt(t), y1 = yAt(Math.min(1.02, t + dt));
+        while (x < w) { const sw = (55 + r() * 60) * k; els.push(<rect key={`st${row}-${Math.round(x)}`} x={x + 2 * k} y={y0 + 1.5 * k} width={sw - 4 * k} height={y1 - y0 - 3 * k} rx={5 * k} fill={shade(G, 0.9 + r() * 0.16)} stroke={shade(G, 0.72)} strokeWidth={k} />); x += sw; }
+        t += dt; row++; }
+      break; }
+    case "snow":
+      els.push(...scatter(Math.round(w / 70), (x, y, k, i) => <ellipse key={"dr" + i} cx={x} cy={y} rx={60 * k} ry={8 * k} fill="rgba(120,160,220,.16)" />, 0.9));
+      els.push(...scatter(Math.round(w / 9), (x, y, k, i) => <circle key={"sp" + i} cx={x} cy={y} r={1.3 * k} fill="#fff" className={i % 5 ? "" : "sparkle"} />, 0.7));
+      break;
+    case "metal":
+      els.push(...hlines(12, "rgba(90,210,255,.35)"), ...conv(12, "rgba(90,210,255,.28)"), <rect key="hzg" x="0" y={hz - 1} width={w} height="3" fill="#7fe3ff" opacity=".8" />);
+      break;
+    case "regolith":
+      els.push(...scatter(Math.round(w / 45), (x, y, k, i) => <g key={"cr" + i}><ellipse cx={x} cy={y} rx={26 * k} ry={7 * k} fill={shade(G, 0.78)} /><path d={`M${x - 26 * k} ${y}a${26 * k} ${7 * k} 0 0 0 ${52 * k} 0`} stroke={shade(G, 1.2)} strokeWidth={1.5 * k} fill="none" /></g>, 0.85));
+      els.push(...scatter(Math.round(w / 25), (x, y, k, i) => <circle key={"rk" + i} cx={x} cy={y} r={2.5 * k} fill={shade(G, 0.7)} />));
+      break;
+  }
+  return <g className={`ground g-${kind}`}>
+    <defs><linearGradient id={uid + "gg"} x1="0" y1="0" x2="0" y2="1"><stop offset="0" stopColor={shade(G, 1.1)} /><stop offset="1" stopColor={shade(G, 0.84)} /></linearGradient>
+      <linearGradient id={uid + "gh"} x1="0" y1="0" x2="0" y2="1"><stop offset="0" stopColor="#fff" stopOpacity=".28" /><stop offset="1" stopColor="#fff" stopOpacity="0" /></linearGradient></defs>
+    <rect x="0" y={hz} width={w} height={h - hz} fill={`url(#${uid}gg)`} />
+    {els}
+    <rect x="0" y={hz} width={w} height={(h - hz) * 0.14} fill={`url(#${uid}gh)`} />
+    <rect x="0" y={hz} width={w} height="3" fill="#000" opacity=".16" />
+  </g>;
+}
+
+/** Far scenery + structures standing on the horizon, plus the ground plane. Sized in real pixels.
+ *  Each scrolling strip is its own HTML layer animated with a composited transform (cheap). */
+function Backdrop({ s, dark, phase, w, h, anim, par }: { s: SceneDef; dark: boolean; phase: number; w: number; h: number; anim: boolean; par: number[] }) {
+  const uid = useId().replace(/:/g, "");
+  const hz = h * HZ, k = hz / 290, ty = hz - 330 * k, tw = 1000 * k;
+  const nFar = Math.ceil((w + tw) / (2000 * k)) + 1, nMid = Math.ceil((w + tw) / tw) + 1;
+  const drift = (p: number, width: number): React.CSSProperties => ({ width, ...(anim && p > 0 ? { ["--tw" as any]: `${tw}px`, animationDuration: `${((40 / p) * (tw / Math.max(1, w))).toFixed(2)}s` } : { animation: "none" }) });
+  const far = useMemo(() => <Far s={s} dark={dark} />, [s.id, dark]);
+  const strip = (cls: string, id: string, node: React.ReactNode, n: number, step: number, p: number) => {
+    const sw = Math.ceil(n * step * k);
+    return <div className={`bg-strip ${cls}`} style={drift(p, sw)}><svg width={sw} height={h} viewBox={`0 0 ${sw} ${h}`}>
+      <defs><g id={uid + id}>{node}</g></defs>
+      <g transform={`translate(0 ${ty}) scale(${k})`}>{Array.from({ length: n }, (_, i) => <use key={i} href={`#${uid}${id}`} x={i * step} />)}</g></svg></div>;
+  };
+  return <div className="backdrop">
+    {strip("far", "f", far, nFar, 2000, par[1])}
+    {strip("midg", "m", <Mid s={s} dark={dark} phase={phase} />, nMid, 1000, par[2])}
+    <svg className="ground-svg" width={w} height={h} viewBox={`0 0 ${w} ${h}`}><Ground s={s} w={w} h={h} uid={uid} /></svg>
+  </div>;
+}
+
 // ---------------- layer 4/6: moving life ----------------
 function Movers({ s, q, war, info, flee }: { s: SceneDef; q: Quality; war: War | null; info?: { gdp: string; rank: number; name: string }; flee: boolean }) {
   const props = q === "low" ? s.props.slice(0, 1) : q === "med" ? s.props.slice(0, 3) : s.props;
@@ -187,6 +293,13 @@ export function SceneView({ sceneId, weather, war, quality, shake = true, destru
   const { lang } = useLang();
   const s = SCENE[sceneId] || SCENE.pacific;
   const dark = isDark(weather, s);
+  const box = useRef<HTMLDivElement>(null);
+  const [size, setSize] = useState({ w: 0, h: 0 });
+  useLayoutEffect(() => {
+    const el = box.current; if (!el) return;
+    const upd = () => { const b = el.getBoundingClientRect(); setSize(o => (Math.abs(o.w - b.width) < 1 && Math.abs(o.h - b.height) < 1 ? o : { w: Math.round(b.width), h: Math.round(b.height) })); };
+    upd(); const ro = new ResizeObserver(upd); ro.observe(el); return () => ro.disconnect();
+  }, []);
   const st = useRef({ war: null as War | null, idx: 0, bumps: 0, shakeAt: 0, flashAt: 0, phase: 0, phaseAt: 0, egg: null as string | null, eggX: 0, trainAt: 0 });
   const r = st.current;
   if (war && r.war !== war) { r.war = war; r.idx = war.evBase; r.bumps = 0; r.phase = 0; r.egg = null;
@@ -201,23 +314,20 @@ export function SceneView({ sceneId, weather, war, quality, shake = true, destru
   const shaking = shake && now - r.shakeAt < 260;
   const par = s.parallax || DEFAULT_PARALLAX;
   const anim = quality !== "low";
-  const layer = (i: number, node: React.ReactNode, cls = "") => <div className={`layer l${i + 1} ${cls}`} style={anim && par[i] > 0 ? { animationDuration: `${Math.round(40 / par[i])}s` } : { animation: "none" }}>
-    <svg viewBox="0 0 2000 420" preserveAspectRatio="xMidYMax slice">{node}</svg></div>;
+
   const boss = war?.boss && !war.boss.dead ? war.boss : null;
   const intro = boss && war!.t < 2.4;
   const tilt = destruction && r.bumps > 25;
   const env = war?.env;
   return (
-    <div className={`scene s-${s.id} cat-${s.cat} w-${weather} ${dark ? "dark" : ""} q-${quality} phase-${r.phase} ${shaking ? "shaking" : ""} ${tilt ? "tilted" : ""} ${viewMode ? "view-mode" : ""} ${boss ? "boss-on" : ""}`}
+    <div ref={box} className={`scene s-${s.id} cat-${s.cat} w-${weather} ${dark ? "dark" : ""} q-${quality} phase-${r.phase} ${shaking ? "shaking" : ""} ${tilt ? "tilted" : ""} ${viewMode ? "view-mode" : ""} ${boss ? "boss-on" : ""}`}
       style={{ background: `linear-gradient(${s.sky[0]}, ${s.sky[1]})` }} data-scene={s.id}>
       {/* layer 1: sky */}
       <div className="layer l1 sky">
         {dark ? <><div className="moon" />{quality !== "low" && <div className="stars" />}</> : weather === "sunset" ? <div className="sun set" /> : weather !== "rain" && weather !== "storm" && weather !== "fog" && s.cat !== "special" && <div className="sun" />}
         {quality !== "low" && !["stars", "earth", "planet"].includes(s.far) && <div className="clouds" style={{ animationDuration: `${Math.round(40 / par[0])}s` }}><i /><i /><i /></div>}
       </div>
-      {layer(1, <Far s={s} dark={dark} />, "far")}
-      {layer(2, <g><Mid s={s} dark={dark} phase={r.phase} /><g transform="translate(1000 0)"><Mid s={s} dark={dark} phase={r.phase} /></g></g>, "mid")}
-      <div className="layer l3b ground" style={{ background: `linear-gradient(${shade(s.ground, 1.05)}, ${shade(s.ground, 0.8)})` }} />
+      <div className="layer l2 back">{size.w > 0 && <Backdrop s={s} dark={dark} phase={r.phase} w={size.w} h={size.h} anim={anim} par={par} />}</div>
       {/* layer 4: moving background objects (kept behind the fighters) */}
       {quality !== "low" && <div className="layer l4"><Movers s={s} q={quality} war={war || null} info={info} flee={!!boss} /></div>}
       {now - r.trainAt < 1600 && <div className="phase-train" />}
@@ -263,7 +373,7 @@ function EnvHUD({ war }: { war: War }) {
     </div>
     {warn && <div className="env-warn">⚠ {T(ENV_LABEL[warn.what] || [warn.what, warn.what], lang)} {warn.until ? `${Math.max(0, warn.until - war.t).toFixed(1)}s` : ""}</div>}
     {last && !warn && ENV_LABEL[last.what] && <div className="env-note">{T(ENV_LABEL[last.what], lang)}</div>}
-    {lane >= 0 && <div className="lane-warn rail" style={{ top: `${((laneCenter(lane) - (W.height - 60) / LANES / 2) / W.height) * 100}%`, height: `${((W.height - 60) / LANES / W.height) * 100}%` }} />}
+    {lane >= 0 && <div className="lane-warn rail" style={{ top: `${warYToScene(laneCenter(lane) - (W.height - 60) / LANES / 2) * 100}%`, height: `${BAND.h * ((W.height - 60) / LANES / W.height) * 100}%` }} />}
     {env.machineReady && <button className="gbtn primary env-machine" onClick={() => env.useMachine(war)}>🏭 {lang === "zh" ? "启动冲压机" : "Fire the press"}</button>}
     {env.shopOpen && <div className="env-shop">{SHOP_ITEMS.map(it => <button key={it.id} className="gbtn small" disabled={env.coins < it.cost} onClick={() => env.buy(war, it.id)} title={T(it.desc, lang)}>{T(it.name, lang)} 🪙{it.cost}</button>)}</div>}
     {env.bills && <div className="env-bills"><b>{lang === "zh" ? "议案表决" : "Vote"} {Math.max(0, env.billsUntil - war.t).toFixed(0)}s</b>
@@ -273,11 +383,15 @@ function EnvHUD({ war }: { war: War }) {
   </div>;
 }
 
+function ThumbArt({ s }: { s: SceneDef }) {
+  const uid = useId().replace(/:/g, ""); const h = 420, hz = h * HZ, k = hz / 290, ty = hz - 330 * k;
+  return <svg viewBox="0 0 1000 420" preserveAspectRatio="xMidYMid slice"><g transform={`translate(0 ${ty}) scale(${k})`}><Far s={s} dark={false} /><Mid s={s} dark={false} phase={0} /><g transform="translate(1000 0)"><Mid s={s} dark={false} phase={0} /></g></g><Ground s={s} w={1000} h={h} uid={uid} /></svg>;
+}
 /** Static thumbnail for the codex / chapter map. */
 export function SceneThumb({ sceneId, locked }: { sceneId: string; locked?: boolean }) {
   const s = SCENE[sceneId];
   return <div className={`scene-thumb ${locked ? "locked" : ""}`} style={{ background: `linear-gradient(${s.sky[0]}, ${s.sky[1]})` }}>
-    <svg viewBox="0 0 1000 420" preserveAspectRatio="xMidYMax slice"><Far s={s} dark={false} /><Mid s={s} dark={false} phase={0} /><rect x="0" y="330" width="1000" height="90" fill={s.ground} /></svg>
+    <ThumbArt s={s} />
     {locked && <span>🔒</span>}
   </div>;
 }

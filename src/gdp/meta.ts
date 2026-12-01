@@ -133,7 +133,7 @@ export function newEra(s: Save, world: E.WorldData) {
   if (!canNewEra(s, world)) return false;
   const fresh = E.newSave(s.country, world, s.seed + 1 + s.era, Date.now());
   s.era = (s.era || 0) + 1;
-  s.res = { ...fresh.res, gold: s.res.gold, kp: s.res.kp, mats: s.res.mats }; s.cities = fresh.cities; s.routes = [];
+  s.res = { ...fresh.res, gold: s.res.gold, kp: s.res.kp, mats: s.res.mats, gems: s.res.gems }; s.cities = fresh.cities; s.routes = [];
   s.stage = 1; s.wave = 1; s.maxStage = 1; s.worldHours = 0; s.overtaken = []; s.chapterSeen = 1; s.rate = { t: 0, g: 0 };
   for (const b of Object.values(s.bosses)) b.level = 0;
   news(s, "era", s.era); return true;

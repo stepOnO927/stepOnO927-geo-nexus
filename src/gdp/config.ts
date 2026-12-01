@@ -60,16 +60,26 @@ export const CFG = {
   },
 
   gacha: {
+    // Summons cost 💎 gems only (earned slowly in play — no purchases). Rates are deliberately stingy.
     pools: {
-      hero: { rates: { N: 38, R: 30, SR: 18, SSR: 9, UR: 3.8, LR: 1.0, EX: 0.2 } as Record<Rarity, number>, cost: 400, goldCost: 12 },
-      landmark: { rates: { N: 40, R: 30, SR: 17, SSR: 9, UR: 3, LR: 1, EX: 0 } as Record<Rarity, number>, cost: 300, goldCost: 9 },
-      city: { rates: { N: 0, R: 0, SR: 0, SSR: 70, UR: 24, LR: 6, EX: 0 } as Record<Rarity, number>, cost: 900, goldCost: 25 },
-      civ: { rates: { N: 0, R: 0, SR: 30, SSR: 45, UR: 18, LR: 7, EX: 0 } as Record<Rarity, number>, cost: 800, goldCost: 22 },
-      weapon: { rates: { N: 38, R: 30, SR: 18, SSR: 9.3, UR: 3.5, LR: 1, EX: 0.2 } as Record<Rarity, number>, cost: 300, goldCost: 9 },
+      hero: { rates: { N: 46, R: 32, SR: 17.2, SSR: 3.8, UR: 0.8, LR: 0.17, EX: 0.03 } as Record<Rarity, number>, gems: 160 },
+      landmark: { rates: { N: 47, R: 32, SR: 16, SSR: 4, UR: 0.8, LR: 0.2, EX: 0 } as Record<Rarity, number>, gems: 100 },
+      city: { rates: { N: 0, R: 0, SR: 0, SSR: 88.5, UR: 9.8, LR: 1.7, EX: 0 } as Record<Rarity, number>, gems: 240 },
+      civ: { rates: { N: 0, R: 0, SR: 52, SSR: 39, UR: 7.5, LR: 1.5, EX: 0 } as Record<Rarity, number>, gems: 200 },
+      weapon: { rates: { N: 46, R: 32, SR: 17.2, SSR: 3.8, UR: 0.8, LR: 0.17, EX: 0.03 } as Record<Rarity, number>, gems: 100 },
     },
-    tenGuaranteeMin: "SR" as Rarity,   // every 10-pull contains at least one SR+
-    softPityStart: 60, softPityStep: 0.05, hardPity: 80, // UR+ guarantee
-    costScalesWithStage: true,
+    ssrPity: 10,                       // at most 9 pulls in a row without SSR+: the 10th is a guaranteed SSR (per pool, carries over)
+    softPityStart: 74, softPityStep: 0.06, hardPity: 90, // UR+ guarantee
+  },
+
+  gems: {
+    start: 480,           // new saves (and existing saves on first load of this version)
+    stageFirstClear: 12,  // first time a stage is cleared
+    milestoneEvery: 10, milestone: 60,  // extra on every 10th stage
+    bossWin: 25, regionalBossWin: 40,
+    raceWin: 15,
+    dailyGift: 60,        // once per calendar day
+    goldPerGem: 3,        // exchange: 3 🥇 → 1 💎
   },
 
   gear: {

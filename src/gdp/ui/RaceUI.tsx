@@ -40,8 +40,8 @@ export function RacePanel() {
       const rng = E.rngOf(s);
       const pool = E.poolItems(Math.random() < 0.5 ? "landmark" : "weapon").filter(x => ["SSR", "UR"].includes(x.rarity));
       const g = E.addGear(s, pool[Math.floor(rng() * pool.length)].id, rng);
-      s.res.gold += 5;
-      reward.push(`🏆 ${e.name[lang === "zh" ? 0 : 1]} ${L("奖杯", "trophy")}`, `🎁 ${E.GEAR[g.id].rarity} ${E.GEAR[g.id].name[lang === "zh" ? 0 : 1]}`, "🥇 +5");
+      s.res.gold += 5; E.grantGems(s, CFG.gems.raceWin);
+      reward.push(`💎 +${CFG.gems.raceWin}`, `🏆 ${e.name[lang === "zh" ? 0 : 1]} ${L("奖杯", "trophy")}`, `🎁 ${E.GEAR[g.id].rarity} ${E.GEAR[g.id].name[lang === "zh" ? 0 : 1]}`, "🥇 +5");
       sfx.victory(); fx.victory();
     } else sfx.wrong();
     setRes({ p1: r, ai, reward }); setPhase("done"); bump(); save();

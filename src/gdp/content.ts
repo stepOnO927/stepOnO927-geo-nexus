@@ -1,6 +1,7 @@
 // GDP WARS content. Every skill/item is composed from the effect vocabulary the
 // engine implements (engine/combat.ts), so nothing here is decorative.
 import { HEROES_X, LANDMARKS_X, WEAPONS_X, MONSTERS_X, BOSSES_X } from "./content3";
+import { HEROES_Y } from "./content4";
 import type { Rarity, Grade } from "./config";
 
 export type Mods = Partial<Record<string, number>>; // atk/hp/def flat (characters), atkPct/hpPct/defPct/spdPct, chance stats, critDmg, gdp, treasury
@@ -195,6 +196,7 @@ export const HEROES: HeroDef[] = [
     ult: { name: ["袖珍奇迹", "Pocket Miracle"], desc: ["8秒内每次闪避后立刻反击，并暴击+40%。", "For 8 s, every dodge triggers a counter; +40% crit."], fx: [{ k: "buff", stat: "dodgeCounter", add: 1, dur: 8 }, { k: "buff", stat: "crit", add: 0.4, dur: 8 }] },
     weak: ["生命值很低，惧怕持续伤害（灼烧无法闪避）。", "Very low HP; damage-over-time can't be dodged."], anim: "dash" },
   ...HEROES_X,
+  ...HEROES_Y,
 ];
 
 // ---------------- landmark equipment (50) ----------------

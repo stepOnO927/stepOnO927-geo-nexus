@@ -195,7 +195,7 @@ function UnitView({ u, war, ctl, onPick }: { u: Unit; war: War; ctl?: boolean; o
   const st: string[] = [];
   if (war.t < u.stunUntil) st.push("💫"); if (u.markedUntil > war.t) st.push("🎯"); if (u.vulnUntil > war.t) st.push("💔"); if (u.untargetableUntil > war.t || u.fallbackUntil > war.t) st.push("👻"); if (u.invulnUntil > war.t) st.push("✨"); if (u.dots.length) st.push("🔥");
   return (
-    <div className={`unit k-${u.kind} side-${u.side} ${u.dead ? "dead" : ""} ${ctl ? "ctl" : ""} ${u.windup ? "winding" : ""}`} style={{ left: `${(u.x / W.width) * 100}%`, top: `${(u.y / W.height) * 100}%`, zIndex: Math.round(u.y) }}
+    <div className={`unit k-${u.kind} side-${u.side} ${u.dead ? "dead" : ""} ${ctl ? "ctl" : ""} ${u.windup ? "winding" : ""}`} style={{ left: `${(u.x / W.width) * 100}%`, top: `${(u.y / W.height) * 100}%`, zIndex: Math.round(u.y), ["--dp" as any]: (0.8 + 0.32 * Math.max(0, Math.min(1, (u.y - 85) / 270))).toFixed(3) }}
       onClick={onPick ? () => onPick(u) : undefined} title={u.kind === "hero" || u.kind === "city" ? hname(u.id, lang) : T(u.name, lang)}>
       {u.kind !== "summon" || u.unitDef === "islandFort" ? <div className={`hpbar ${u.kind === "boss" ? "boss" : "small"}`}><i style={{ width: hpPct + "%" }} />{shield > 0 && <s style={{ width: shield + "%" }} />}</div> : null}
       {(u.kind === "hero" || u.kind === "city") && <div className="enbar"><i style={{ width: u.energy + "%" }} /></div>}
@@ -438,7 +438,7 @@ export function SquadBossFight({ id, onExit }: { id: string; onExit: () => void 
       <p className="dim small center">{L("你操控一名角色（1–5 切换，或点击角色），其他队友自动战斗；终极技能只在你操控时释放——切换到能量满的队友来放大招。", "You control one character (1–5 or click to switch); teammates fight on their own. Ultimates fire only when you control them — switch to a charged teammate to unleash theirs.")}</p>
       {result && reward && <div className="gdp-modal"><div className="card">
         <h2>{result === "win" ? L("挑战成功！", "Victory!") : L("挑战失败", "Defeated")}</h2>
-        <p>💰 +{fmtNum(reward.treasury)} {reward.gold ? `· 🥇 +${reward.gold}` : ""}</p>
+        <p>💰 +{fmtNum(reward.treasury)} {reward.gold ? `· 🥇 +${reward.gold}` : ""}{result === "win" && reward.gems ? ` · 💎 +${reward.gems}` : ""}</p>
         {reward.gear && <p>🎁 {E.GEAR[reward.gear.id].rarity} {T(E.GEAR[reward.gear.id].name, lang)}</p>}
         {reward.shards && <p>🧩 {hname(reward.shards.id, lang)} {L("碎片", "shards")} +{reward.shards.n}{Q.isCity(reward.shards.id) && !s.heroes[reward.shards.id] ? ` (${s.cityShards[reward.shards.id] || 0}/${E.CITY_SHARDS_TO_RECRUIT})` : ""}</p>}
         {reward.title && <p>🏅 {L("新称号", "New title")}: {reward.title}</p>}

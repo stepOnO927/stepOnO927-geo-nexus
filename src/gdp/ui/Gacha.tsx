@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import { CFG, RARITIES, type Rarity } from "../config";
 import * as E from "../engine";
 import { useLang } from "../../ui/common";
@@ -12,56 +12,132 @@ import { Hero, CivEmblem, CivEntrance } from "./War";
 const POOL_NAME: Record<E.Pool, [string, string, string]> = { hero: ["国家召唤池", "Nation Summon", "🌍"], landmark: ["世界地标装备池", "Landmark Gear", "🗼"], weapon: ["奇妙武器池", "Wacky Weapons", "🗡️"], city: ["特殊城市池", "Special Cities", "🏙️"], civ: ["考古发现", "Archaeology", "🏺"] };
 const top = (rs: E.PullResult[]) => rs.reduce<Rarity>((a, r) => (RARITIES.indexOf(r.rarity) > RARITIES.indexOf(a) ? r.rarity : a), "N");
 
+const RANK = (r: Rarity) => RARITIES.indexOf(r);
+const ORB: Record<Rarity, string> = { N: "#d8dee6", R: "#5be27d", SR: "#4aa3ff", SSR: "#b26bff", UR: "#ffc23a", LR: "#ff4d4d", EX: "#ffffff" };
+
 export function GachaPanel() {
-  const { s, bump, world } = useGame();
+  const { s, bump } = useGame();
   const { L, lang } = useLang();
   const [pool, setPool] = useState<E.Pool>("hero");
   const [res, setRes] = useState<E.PullResult[] | null>(null);
-  const [show, setShow] = useState<null | { rarity: Rarity; hero?: string }>(null);
+  const [seq, setSeq] = useState<{ rs: E.PullResult[]; pool: E.Pool } | null>(null);
   const [tab, setTab] = useState<"pull" | "rates" | "history">("pull");
-  const [civShow, setCivShow] = useState<string | null>(null);
   const rates = E.effectiveRates(pool);
   const c1 = E.pullCost(s, pool, 1), c10 = E.pullCost(s, pool, 10);
-  function go(n: 1 | 10, cur: "treasury" | "gold") {
-    const r = E.pull(s, pool, n, cur, E.rngOf(s)); if (!r) { sfx.wrong(); return; }
-    bump(); setRes(r);
-    const t = top(r); const heroIdx = r.findIndex(x => x.rarity === t);
-    if (pool === "civ") setCivShow(r[heroIdx].id);
-    else if (RARITIES.indexOf(t) >= RARITIES.indexOf("SSR")) setShow({ rarity: t, hero: pool === "hero" || pool === "city" ? r[heroIdx].id : undefined });
-    else { sfx.correct(); }
+  function go(n: 1 | 10) {
+    const r = E.pull(s, pool, n, E.rngOf(s)); if (!r) { sfx.wrong(); return; }
+    bump(); setRes(null); setSeq({ rs: r, pool });
   }
+  function exchange(n: number) { if (E.exchangeGoldForGems(s, n)) { sfx.correct(); bump(); } else sfx.wrong(); }
   const pity = s.pity[pool];
+  const G = CFG.gems;
   return (
     <div className="panel gacha">
       <div className="row">{(Object.keys(POOL_NAME) as E.Pool[]).map(p => <button key={p} className={`gbtn ${pool === p ? "on" : ""}`} onClick={() => { setPool(p); setRes(null); }}>{POOL_NAME[p][2]} {L(POOL_NAME[p][0], POOL_NAME[p][1])}</button>)}
         <span className="spacer" />{(["pull", "rates", "history"] as const).map(t => <button key={t} className={`gbtn small ${tab === t ? "on" : ""}`} onClick={() => setTab(t)}>{t === "pull" ? L("召唤", "Summon") : t === "rates" ? L("概率公示", "Rates") : L("抽奖记录", "History")}</button>)}</div>
       {tab === "pull" && <>
         <div className={`gacha-stage pool-${pool}`}>
-          <div className="portal-idle">{POOL_NAME[pool][2]}</div>
-          <p>{L(`保底：距离必出 UR 及以上还有 ${CFG.gacha.hardPity - pity.sinceTop} 抽（第 ${CFG.gacha.softPityStart} 抽起概率逐步提升）· 每次十连至少 1 个 SR+`, `Pity: UR+ guaranteed within ${CFG.gacha.hardPity - pity.sinceTop} pulls (rates rise from pull ${CFG.gacha.softPityStart}) · every 10-pull has an SR+`)}</p>
-          <div className="row center">
-            <button className="gbtn primary big" disabled={s.res.treasury < c1.treasury} onClick={() => go(1, "treasury")}>{L("单抽", "×1")} 💰{fmtNum(c1.treasury)}</button>
-            <button className="gbtn primary big" disabled={s.res.treasury < c10.treasury} onClick={() => go(10, "treasury")}>{L("十连", "×10")} 💰{fmtNum(c10.treasury)}</button>
-            <button className="gbtn big" disabled={s.res.gold < c1.gold} onClick={() => go(1, "gold")}>×1 🥇{c1.gold}</button>
-            <button className="gbtn big" disabled={s.res.gold < c10.gold} onClick={() => go(10, "gold")}>×10 🥇{c10.gold}</button>
+          <div className="gem-wallet">💎 <b>{fmtNum(s.res.gems)}</b><small>{L("宝石", "gems")}</small></div>
+          <div className="altar"><div className="altar-ring" /><div className="altar-ring r2" /><div className="portal-idle">{POOL_NAME[pool][2]}</div></div>
+          <div className="pity-row">
+            <span className="pity-chip ssr">{L(`SSR 保底：再 ${CFG.gacha.ssrPity - pity.sinceSSR} 抽内必出`, `SSR in ≤ ${CFG.gacha.ssrPity - pity.sinceSSR} pulls`)}</span>
+            <span className="pity-chip ur">{L(`UR 保底：再 ${CFG.gacha.hardPity - pity.sinceTop} 抽内必出`, `UR+ in ≤ ${CFG.gacha.hardPity - pity.sinceTop} pulls`)}</span>
           </div>
-          <p className="dim small">{L("所有抽奖资源都通过游戏获得，没有任何真实货币充值。抽奖价格随最高关卡增长，以保持与收入同步。", "All summon currency is earned in-game; there is no real-money purchase. Prices scale with your best stage to keep pace with income.")}</p>
+          <div className="row center">
+            <button className="gbtn primary big" disabled={s.res.gems < c1.gems} onClick={() => go(1)}>{L("单抽", "×1")} 💎{c1.gems}</button>
+            <button className="gbtn primary big" disabled={s.res.gems < c10.gems} onClick={() => go(10)}>{L("十连", "×10")} 💎{c10.gems}</button>
+          </div>
+          <div className="row center gem-ex">
+            <span className="dim small">{L(`兑换：${G.goldPerGem} 🥇 → 1 💎`, `Exchange: ${G.goldPerGem} 🥇 → 1 💎`)}</span>
+            <button className="gbtn small" disabled={s.res.gold < G.goldPerGem * 10} onClick={() => exchange(10)}>+10 💎</button>
+            <button className="gbtn small" disabled={s.res.gold < G.goldPerGem * 100} onClick={() => exchange(100)}>+100 💎</button>
+          </div>
+          <p className="dim small">{L(`宝石来源：首次通关每关 +${G.stageFirstClear}（每 ${G.milestoneEvery} 关额外 +${G.milestone}）· 击败 Boss +${G.bossWin}/${G.regionalBossWin} · GDP RACE 胜利 +${G.raceWin} · 每日补给 +${G.dailyGift} · 黄金兑换。没有任何真实货币充值。`,
+            `Gems: first clear +${G.stageFirstClear} per stage (+${G.milestone} every ${G.milestoneEvery}) · boss win +${G.bossWin}/${G.regionalBossWin} · GDP RACE win +${G.raceWin} · daily +${G.dailyGift} · gold exchange. No real-money purchases.`)}</p>
         </div>
         {res && <div className="pull-results">{res.map((r, i) => (
-          <div key={i} className={`pr r-${r.rarity}`} style={{ animationDelay: `${i * 60}ms` }}>
-            {pool === "hero" || pool === "city" ? <><Hero id={r.id} pose="victory" size={70} /><b>{hname(r.id, lang)}</b>{r.dupe && <small>{L("重复 → 碎片", "Dupe → shards")} +{r.shards}</small>}</>
-              : pool === "civ" ? <><CivEmblem c={E.CIV[r.id]} size={60} /><b>{hname(r.id, lang)}</b>{r.dupe && <small>{L("重复 → 碎片", "Dupe → shards")} +{r.shards}</small>}</>
-              : r.gear && <GearCard g={r.gear} />}
+          <div key={i} className={`pr r-${r.rarity}`} style={{ animationDelay: `${i * 50}ms` }}>
+            <PullFace r={r} pool={pool} />
             <i className={`rar r-${r.rarity}`}>{r.rarity}</i>
           </div>))}</div>}
       </>}
       {tab === "rates" && <table className="rates"><thead><tr><th>{L("稀有度", "Rarity")}</th><th>{L("概率", "Rate")}</th><th>{L("可获得", "Contents")}</th></tr></thead><tbody>
         {RARITIES.filter(r => rates[r] > 0).map(r => <tr key={r}><td><span className={`rar r-${r}`}>{r}</span></td><td>{rates[r].toFixed(2)}%</td><td className="small">{E.poolItems(pool).filter(x => x.rarity === r).map(x => pool === "hero" || pool === "city" || pool === "civ" ? hname(x.id, lang) : E.GEAR[x.id].name[lang === "zh" ? 0 : 1]).join("、")}</td></tr>)}
-        <tr><td colSpan={3} className="dim small">{L(`同稀有度内每个物品概率相等。第 ${CFG.gacha.softPityStart + 1} 抽起 UR+ 概率每抽 +${CFG.gacha.softPityStep * 100}%，第 ${CFG.gacha.hardPity} 抽必出 UR+；十连第 10 抽若前 9 抽无 SR+ 则必为 SR。`, `Items of the same rarity are equally likely. From pull ${CFG.gacha.softPityStart + 1}, UR+ rate +${CFG.gacha.softPityStep * 100}% per pull; pull ${CFG.gacha.hardPity} is a guaranteed UR+. A 10-pull with no SR+ in the first nine makes the tenth an SR.`)}</td></tr>
+        <tr><td colSpan={3} className="dim small">{L(`同稀有度内每个物品概率相等。连续 ${CFG.gacha.ssrPity - 1} 抽没有 SSR 及以上时，第 ${CFG.gacha.ssrPity} 抽必定为 SSR（每次十连必有 SSR，单抽同样累计）。第 ${CFG.gacha.softPityStart + 1} 抽起 UR+ 概率每抽 +${(CFG.gacha.softPityStep * 100).toFixed(0)}%，第 ${CFG.gacha.hardPity} 抽必出 UR+。保底计数按卡池分别保存。`,
+          `Items of the same rarity are equally likely. After ${CFG.gacha.ssrPity - 1} pulls without SSR+, pull ${CFG.gacha.ssrPity} is a guaranteed SSR (so every 10-pull has one; singles count too). From pull ${CFG.gacha.softPityStart + 1} the UR+ rate rises ${(CFG.gacha.softPityStep * 100).toFixed(0)}% per pull; pull ${CFG.gacha.hardPity} is a guaranteed UR+. Pity is tracked per pool.`)}</td></tr>
       </tbody></table>}
       {tab === "history" && <table className="rates"><tbody>{s.history.slice(0, 100).map((h, i) => <tr key={i}><td className="dim small">{new Date(h.at).toLocaleString()}</td><td>{POOL_NAME[h.pool][2]}</td><td><span className={`rar r-${h.rarity}`}>{h.rarity}</span></td><td>{h.pool === "hero" || h.pool === "city" || h.pool === "civ" ? hname(h.id, lang) : E.GEAR[h.id]?.name[lang === "zh" ? 0 : 1]}</td></tr>)}</tbody></table>}
-      {civShow && <div className="gdp-modal" onClick={() => setCivShow(null)}><div className="civ-pull"><CivEntrance id={civShow} /><p className="dim small">{L("点击继续", "Tap to continue")}</p></div></div>}
-      {show && <SummonShow rarity={show.rarity} hero={show.hero} onDone={() => setShow(null)} />}
+      {seq && <PullSequence rs={seq.rs} pool={seq.pool} onDone={() => { setRes(seq.rs); setSeq(null); }} />}
+    </div>
+  );
+}
+
+function PullFace({ r, pool, big }: { r: E.PullResult; pool: E.Pool; big?: boolean }) {
+  const { L, lang } = useLang();
+  if (pool === "hero" || pool === "city") return <><Hero id={r.id} pose="victory" size={big ? 110 : 80} /><b>{hname(r.id, lang)}</b>{r.dupe && <small>{L("重复 → 碎片", "Dupe → shards")} +{r.shards}</small>}</>;
+  if (pool === "civ") return <><CivEmblem c={E.CIV[r.id]} size={big ? 74 : 60} /><b>{hname(r.id, lang)}</b>{r.dupe && <small>{L("重复 → 碎片", "Dupe → shards")} +{r.shards}</small>}</>;
+  return r.gear ? <GearCard g={r.gear} /> : null;
+}
+
+/**
+ * Summon sequence (every pull): ① the altar charges and an orb rises in the colour of the
+ * best result (blue SR · purple SSR · gold UR · red LR · rainbow EX) ② UR+ plays its cinematic
+ * ③ cards fall face-down and flip one by one; SSR+ cards hold, flare and burst. Tap = skip ahead.
+ */
+function PullSequence({ rs, pool, onDone }: { rs: E.PullResult[]; pool: E.Pool; onDone: () => void }) {
+  const { L, lang } = useLang();
+  const best = top(rs); const bestIdx = rs.findIndex(x => x.rarity === best);
+  const [phase, setPhase] = useState<"charge" | "orb" | "cine" | "cards" | "done">("charge");
+  const [flipped, setFlipped] = useState(0);
+  const timers = useRef<any[]>([]);
+  const cineFor = () => pool === "civ" || RANK(best) >= RANK("UR"); // civs always get their entrance
+  const later = (ms: number, f: () => void) => { timers.current.push(setTimeout(f, ms)); };
+  useEffect(() => () => timers.current.forEach(clearTimeout), []);
+  useEffect(() => {
+    sfx.reveal();
+    later(900, () => { setPhase("orb"); RANK(best) >= RANK("SSR") ? sfx.combo(3) : sfx.correct(); });
+    later(RANK(best) >= RANK("SSR") ? 2300 : 1700, () => setPhase(cineFor() ? "cine" : "cards"));
+  }, []);
+  // auto-flip: commons fast, SSR+ hold for a beat with a flare
+  useEffect(() => {
+    if (phase !== "cards" || flipped >= rs.length) { if (phase === "cards" && flipped >= rs.length) later(500, () => setPhase("done")); return; }
+    const next = rs[flipped]; const hi = RANK(next.rarity) >= RANK("SSR");
+    const t = setTimeout(() => {
+      setFlipped(f => f + 1);
+      if (hi) { sfx.combo(2); const el = document.querySelector(`.pseq .pcard[data-i="${flipped}"]`) as HTMLElement | null; if (el) { const b = el.getBoundingClientRect(); fx.pop(b.left + b.width / 2, b.top + b.height / 2, RANK(next.rarity) >= RANK("UR") ? 70 : 40); } }
+      else sfx.dup();
+    }, flipped === 0 ? 350 : hi ? 650 : 170);
+    return () => clearTimeout(t);
+  }, [phase, flipped]);
+  const skip = () => {
+    if (phase === "charge" || phase === "orb") { timers.current.forEach(clearTimeout); setPhase(cineFor() ? "cine" : "cards"); }
+    else if (phase === "cards") setFlipped(rs.length);
+    else if (phase === "done") onDone();
+  };
+  const orbCls = best === "EX" ? "orb ex" : "orb";
+  return (
+    <div className={`pseq ph-${phase} best-${best}`} role="dialog" aria-label={L("召唤", "Summon")} onClick={skip}>
+      {(phase === "charge" || phase === "orb") && <div className="pseq-altar">
+        <div className="sigil"><i /><i /><i /></div>
+        {Array.from({ length: 14 }, (_, i) => <span key={i} className="spark" style={{ ["--a" as any]: `${i * 25.7}deg`, ["--d" as any]: `${(i % 5) * 0.12}s` }} />)}
+        {phase === "orb" && <div className={orbCls} style={{ ["--c" as any]: ORB[best] }}><div className="rays" /></div>}
+        {phase === "orb" && RANK(best) >= RANK("SSR") && <div className="meteor" style={{ ["--c" as any]: ORB[best] }} />}
+        <div className="pseq-hint">{L("点击跳过", "Tap to skip")}</div>
+      </div>}
+      {phase === "cine" && pool === "civ" && <div className="civ-pull" onClick={e => { e.stopPropagation(); setPhase("cards"); }}><CivEntrance id={rs[bestIdx].id} /><p className="dim small">{L("点击继续", "Tap to continue")}</p></div>}
+      {phase === "cine" && pool !== "civ" && <SummonShow rarity={best} hero={pool === "hero" || pool === "city" ? rs[bestIdx].id : undefined} onDone={() => setPhase("cards")} />}
+      {(phase === "cards" || phase === "done") && <div className="pseq-cards">
+        <div className={`pgrid n${rs.length}`}>{rs.map((r, i) => (
+          <div key={i} data-i={i} className={`pcard r-${r.rarity} ${i < flipped ? "up" : ""}`} style={{ animationDelay: `${i * 45}ms`, ["--c" as any]: ORB[r.rarity] }}>
+            <div className="pc-in">
+              <div className="pc-back"><span>{POOL_NAME[pool][2]}</span></div>
+              <div className="pc-front"><PullFace r={r} pool={pool} big={rs.length === 1} /><i className={`rar r-${r.rarity}`}>{r.rarity}</i>{RANK(r.rarity) >= RANK("SSR") && <em className="shine" />}</div>
+            </div>
+          </div>))}</div>
+        <div className="pseq-foot">{phase === "done"
+          ? <button className="gbtn primary big" onClick={e => { e.stopPropagation(); onDone(); }}>{L("确定", "OK")}</button>
+          : <button className="gbtn" onClick={e => { e.stopPropagation(); setFlipped(rs.length); }}>{L("全部翻开", "Reveal all")}</button>}</div>
+      </div>}
     </div>
   );
 }
@@ -86,6 +162,7 @@ function SummonShow({ rarity, hero, onDone }: { rarity: Rarity; hero?: string; o
   const reveal = (rarity === "SSR" && phase >= 1) || (rarity === "UR" && phase >= 2) || (rarity === "LR" && phase >= 3) || (rarity === "EX" && phase >= 4);
   return (
     <div className={`summon s-${rarity} ph-${phase}`} role="dialog" aria-label={`${rarity} summon`}>
+      <div className="sum-rays" /><div className="sum-dust">{Array.from({ length: 24 }, (_, i) => <i key={i} style={{ ["--x" as any]: `${(i * 41) % 100}%`, ["--d" as any]: `${(i % 7) * 0.25}s` }} />)}</div>
       {rarity === "SSR" && <div className="portal purple" />}
       {rarity === "UR" && <><div className="crack" /><div className="scan" /></>}
       {rarity === "LR" && <div className="redsky" />}

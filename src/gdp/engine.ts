@@ -19,12 +19,13 @@ export type Pool = "hero" | "landmark" | "weapon" | "city" | "civ";
 export interface Save {
   v: 1 | 2; seed: number; rng: number; created: number; lastSeen: number; playSeconds: number;
   country: string; leader: string;
-  res: { gdp: number; treasury: number; gold: number; kp: number; mats: number };
+  res: { gdp: number; treasury: number; gold: number; kp: number; mats: number; gems: number };
+  gemDay?: string; gemsEarned?: number;
   heroes: Record<string, HeroInst>; gear: GearInst[]; equip: Record<string, Loadout>; uidSeq: number;
   stage: number; wave: number; maxStage: number; autoPush: boolean; retreatUntil: number;
   cities: CityState[]; routes: [number, number][];
   bosses: Record<string, { charges: number; next: number; level: number; wins: number }>;
-  pity: Record<Pool, { sinceTop: number; total: number }>; history: PullRec[];
+  pity: Record<Pool, { sinceTop: number; total: number; sinceSSR: number }>; history: PullRec[];
   worldHours: number; overtaken: string[]; titles: string[]; trophies: string[];
   kpSynced: number; linked: string[]; cosmetics: { owned: string[]; worn?: string };
   rate: { t: number; g: number }; // rolling treasury/gdp per second (for offline gains)
@@ -65,18 +66,18 @@ export function newSave(starter: string, world: WorldData, seed = Date.now() % 2
   const cities = world.countries[starter].cities.slice(0, 4).map(c => ({ en: c.en, zh: c.zh, ll: c.ll, kind: c.kind, d: Object.fromEntries(DISTRICTS.map(k => [k, 0])) as Record<District, number> }));
   const s: Save = {
     v: 2, seed, rng: seed, created: now, lastSeen: now, playSeconds: 0, country: starter, leader: starter,
-    res: { gdp: Math.max(40, world.countries[starter].gdp), treasury: 200, gold: 10, kp: 0, mats: 0 },
+    res: { gdp: Math.max(40, world.countries[starter].gdp), treasury: 200, gold: 10, kp: 0, mats: 0, gems: CFG.gems.start },
     heroes: { [starter]: { id: starter, level: 1, stars: 0, shards: 0 } }, gear: [], equip: { [starter]: { plaza: [] } }, uidSeq: 1,
     stage: 1, wave: 1, maxStage: 1, autoPush: true, retreatUntil: 0, cities, routes: [],
     bosses: Object.fromEntries(BOSSES.map(b => [b.id, { charges: 1, next: now + CFG.boss.refresh[b.kind] * 1000, level: 0, wins: 0 }])),
-    pity: { hero: { sinceTop: 0, total: 0 }, landmark: { sinceTop: 0, total: 0 }, weapon: { sinceTop: 0, total: 0 }, city: { sinceTop: 0, total: 0 }, civ: { sinceTop: 0, total: 0 } }, history: [],
+    pity: { hero: { sinceTop: 0, total: 0, sinceSSR: 0 }, landmark: { sinceTop: 0, total: 0, sinceSSR: 0 }, weapon: { sinceTop: 0, total: 0, sinceSSR: 0 }, city: { sinceTop: 0, total: 0, sinceSSR: 0 }, civ: { sinceTop: 0, total: 0, sinceSSR: 0 } }, history: [],
     worldHours: 0, overtaken: [], titles: [], trophies: [], kpSynced: -1, linked: [], cosmetics: { owned: [] },
     rate: { t: 0, g: 0 }, stats: { kills: 0, elites: 0, bossWins: 0, races: 0, raceWins: 0, pulls: 0 },
     team: { slots: [starter, null, null, null, null], formation: "2-3", civ: null }, presets: [], skillRoute: {}, civs: {}, cityShards: {}, tactics: { ...DEFAULT_TACTICS },
     scenes: {}, eggs: [], chapterSeen: 1, gfx: { quality: "high", shake: true, destruction: true, music: true },
     tech: [], expeditions: [], placesDone: {}, artifacts: [], news: [], hidden: [], tutorial: 0, era: 0, locked: [],
   };
-  s.pity.city = { sinceTop: 0, total: 0 }; s.pity.civ = { sinceTop: 0, total: 0 };
+  s.pity.city = { sinceTop: 0, total: 0, sinceSSR: 0 }; s.pity.civ = { sinceTop: 0, total: 0, sinceSSR: 0 };
   // starter kit: a convenience store + a ruler so every system is visible from minute one
   addGear(s, "konbini", mulberry32(seed)); addGear(s, "ruler", mulberry32(seed + 1));
   s.equip[starter] = { plaza: [s.gear[0].uid], weapon: s.gear[1].uid };
@@ -102,7 +103,9 @@ export function migrate(x: any): Save {
   x.presets ||= []; x.skillRoute ||= {}; x.civs ||= {}; x.cityShards ||= {}; x.tactics ||= { ...DEFAULT_TACTICS };
   for (const id of Object.keys(x.civs)) if (!CIV[id]) delete x.civs[id];
   if (x.team.civ && !x.civs[x.team.civ]) x.team.civ = null;
-  x.pity.city ||= { sinceTop: 0, total: 0 }; x.pity.civ ||= { sinceTop: 0, total: 0 };
+  x.pity.city ||= { sinceTop: 0, total: 0, sinceSSR: 0 }; x.pity.civ ||= { sinceTop: 0, total: 0, sinceSSR: 0 };
+  for (const k of Object.keys(x.pity)) x.pity[k].sinceSSR ??= 0;
+  if (typeof x.res.gems !== "number") x.res.gems = CFG.gems.start; // gem currency introduced: one-time starting grant
   x.tech ||= []; x.expeditions ||= []; x.placesDone ||= {}; x.artifacts ||= []; x.news ||= []; x.hidden ||= []; x.tutorial ??= 99; x.era ||= 0; x.locked ||= [];
   for (const id of x.hidden) if (HERO[id] && !x.heroes[id]) { x.heroes[id] = { id, level: 1, stars: 0, shards: 0 }; x.equip[id] ||= { plaza: [] }; }
   x.scenes ||= {}; x.eggs ||= []; x.chapterSeen ||= Math.max(1, Math.ceil((x.maxStage || 1) / 12));
@@ -358,6 +361,7 @@ export function simulate(s: Save, seconds: number, opts: { invest?: boolean } = 
 export function advanceWave(s: Save, won: boolean, now = 0) {
   if (won) {
     if (s.wave >= CFG.stage.wavesPerStage) {
+      if (s.stage + 1 > s.maxStage) grantGems(s, CFG.gems.stageFirstClear + (s.stage % CFG.gems.milestoneEvery === 0 ? CFG.gems.milestone : 0));
       s.maxStage = Math.max(s.maxStage, s.stage + 1);
       if (s.autoPush && now >= s.retreatUntil) s.stage++;
       s.wave = 1;
@@ -365,6 +369,15 @@ export function advanceWave(s: Save, won: boolean, now = 0) {
   } else {
     s.stage = Math.max(1, s.stage - 1); s.wave = 1; s.retreatUntil = now + CFG.stage.retreatSeconds * 1000;
   }
+}
+export function grantGems(s: Save, n: number) { s.res.gems += n; s.gemsEarned = (s.gemsEarned || 0) + n; }
+const dayKey = (now: number) => { const d = new Date(now); return `${d.getFullYear()}-${d.getMonth() + 1}-${d.getDate()}`; };
+/** Daily 💎 gift: once per calendar day. Returns the amount granted (0 if already claimed). */
+export function claimDailyGems(s: Save, now = Date.now()): number {
+  const k = dayKey(now); if (s.gemDay === k) return 0; s.gemDay = k; grantGems(s, CFG.gems.dailyGift); return CFG.gems.dailyGift;
+}
+export function exchangeGoldForGems(s: Save, gems: number): boolean {
+  const need = gems * CFG.gems.goldPerGem; if (gems <= 0 || s.res.gold < need) return false; s.res.gold -= need; s.res.gems += gems; return true;
 }
 /** Greedy spending policy used by simulations (level, enhance, cities). */
 export function autoInvest(s: Save, rng: Rng) {
@@ -457,9 +470,8 @@ export function effectiveRates(p: Pool): Record<Rarity, number> {
   for (const r of RARITIES) rates[r] = (rates[r] / tot) * 100;
   return rates;
 }
-export function pullCost(s: Save, p: Pool, n: number) {
-  const base = CFG.gacha.pools[p].cost * (CFG.gacha.costScalesWithStage ? stageScale(s.maxStage) ** 0.9 : 1);
-  return { treasury: Math.round(base * n * (n === 10 ? 0.9 : 1)), gold: CFG.gacha.pools[p].goldCost * n * (n === 10 ? 0.9 : 1) };
+export function pullCost(_s: Save, p: Pool, n: number) {
+  return { gems: CFG.gacha.pools[p].gems * n };
 }
 const TOP = new Set<Rarity>(["UR", "LR", "EX"]);
 export function rollRarity(p: Pool, sinceTop: number, rng: Rng): Rarity {
@@ -481,15 +493,17 @@ function rollTop(rates: Record<Rarity, number>, rng: Rng): Rarity {
   let y = rng() * tot; for (const r of top) { if (y < rates[r]) return r; y -= rates[r]; } return top[top.length - 1];
 }
 export interface PullResult { id: string; rarity: Rarity; dupe?: boolean; shards?: number; gear?: GearInst }
-export function pull(s: Save, p: Pool, n: 1 | 10, currency: "treasury" | "gold", rng: Rng, now = Date.now()): PullResult[] | null {
+export function pull(s: Save, p: Pool, n: 1 | 10, rng: Rng, now = Date.now()): PullResult[] | null {
   const c = pullCost(s, p, n);
-  if (currency === "treasury" ? s.res.treasury < c.treasury : s.res.gold < c.gold) return null;
-  if (currency === "treasury") s.res.treasury -= c.treasury; else s.res.gold -= c.gold;
+  if (s.res.gems < c.gems) return null;
+  s.res.gems -= c.gems;
   const out: PullResult[] = []; const pity = s.pity[p];
   for (let i = 0; i < n; i++) {
     let r = rollRarity(p, pity.sinceTop, rng);
-    if (n === 10 && i === 9 && !out.some(o => RARITIES.indexOf(o.rarity) >= RARITIES.indexOf(CFG.gacha.tenGuaranteeMin)) && RARITIES.indexOf(r) < RARITIES.indexOf(CFG.gacha.tenGuaranteeMin)) r = CFG.gacha.tenGuaranteeMin;
+    // SSR pity: never more than ssrPity−1 pulls in a row without SSR+ (so every 10-pull has one)
+    if (pity.sinceSSR + 1 >= CFG.gacha.ssrPity && RARITIES.indexOf(r) < RARITIES.indexOf("SSR")) r = "SSR";
     pity.total++; pity.sinceTop = TOP.has(r) ? 0 : pity.sinceTop + 1;
+    pity.sinceSSR = RARITIES.indexOf(r) >= RARITIES.indexOf("SSR") ? 0 : pity.sinceSSR + 1;
     const items = poolItems(p).filter(x => x.rarity === r);
     const it = items[Math.floor(rng() * items.length)];
     const res: PullResult = { id: it.id, rarity: r };
@@ -571,12 +585,12 @@ export function bossFighter(s: Save, id: string): Fighter {
   const mods: ModMap = { acc: 1.05, crit: b.trait === "crit" ? 0.2 : 0.05, critDmg: b.trait === "crit" ? 2.2 : 1.5, dodge: b.trait === "dodge" ? 0.2 : 0, counter: b.trait === "counter" ? 0.2 : 0, dr: b.trait === "armor" ? 0.2 : 0, stunRes: b.trait === "control" ? 0.3 : 0.15 };
   return fighter({ id: `boss-${id}`, name: b.name, side: "E", base: { atk, hp, def, spd: b.trait === "fast" ? 1.2 : 0.8 }, mods, trait: b.trait === "regen" ? "regen" : undefined });
 }
-export interface BossReward { treasury: number; gold: number; gear?: GearInst; shards?: { id: string; n: number }; title?: string }
+export interface BossReward { treasury: number; gold: number; gems?: number; gear?: GearInst; shards?: { id: string; n: number }; title?: string }
 export function bossReward(s: Save, id: string, won: boolean, dmgFrac: number, rng: Rng): BossReward {
   const b = BOSS[id], sc = stageScale(s.maxStage);
   if (!won) return { treasury: Math.round(CFG.stage.treasuryPerKill * sc * 20 * CFG.boss.consolationPerDamagePct * dmgFrac), gold: 0 };
   const lvl = s.bosses[id].level;
-  const r: BossReward = { treasury: Math.round(CFG.stage.treasuryPerKill * sc * 60 * (b.kind === "regional" ? 2 : 1) * (currentEvent().flag === "eventRecession" ? 1.3 : 1)), gold: CFG.economy.goldPerBoss + (b.kind === "regional" ? 4 : 0) };
+  const r: BossReward = { treasury: Math.round(CFG.stage.treasuryPerKill * sc * 60 * (b.kind === "regional" ? 2 : 1) * (currentEvent().flag === "eventRecession" ? 1.3 : 1)), gold: CFG.economy.goldPerBoss + (b.kind === "regional" ? 4 : 0), gems: b.kind === "regional" ? CFG.gems.regionalBossWin : CFG.gems.bossWin };
   const minR = Math.min(5, 2 + Math.floor(lvl / 2) + (b.kind === "regional" ? 1 : 0)); // SR+ guaranteed, better with level
   const pool = [...LANDMARKS, ...WEAPONS.filter(w => GACHA_WEAPON_IDS.includes(w.id))].filter(g => RARITIES.indexOf(g.rarity) >= minR && RARITIES.indexOf(g.rarity) <= minR + 1);
   r.gear = addGear(s, pool[Math.floor(rng() * pool.length)].id, rng);
@@ -598,6 +612,7 @@ export function awakenCiv(s: Save, id: string): boolean { const c = s.civs[id]; 
 export function applyBossReward(s: Save, id: string, won: boolean, r: BossReward) {
   if (won) pushNews(s, "boss", s.team?.slots.find(Boolean) || s.leader, id);
   s.res.treasury += r.treasury; s.res.gold += r.gold;
+  if (won) grantGems(s, r.gems ?? (BOSS[id]?.kind === "regional" ? CFG.gems.regionalBossWin : CFG.gems.bossWin));
   if (won) { s.bosses[id].level++; s.bosses[id].wins++; s.stats.bossWins++; }
 }
 

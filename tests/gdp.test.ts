@@ -11,8 +11,9 @@ import { mulberry32 } from "../src/core/rng";
 const world = JSON.parse(readFileSync("public/data/gdp/world.json", "utf8"));
 const meta = JSON.parse(readFileSync("public/data/countries.json", "utf8"));
 
-test("content targets (master spec §39: 40 countries, 100 landmarks, 30 weapons, 25 monsters, 20 bosses)", () => {
-  expect(HEROES.length).toBe(40);
+test("content targets (63 countries, 100 landmarks, 30 weapons, 25 monsters, 20 bosses)", () => {
+  expect(HEROES.length).toBe(63);
+  expect(new Set(HEROES.map(h => h.id)).size).toBe(63);
   expect(LANDMARKS.length).toBe(100);
   expect(WEAPONS.length).toBe(30);
   expect(MONSTERS.length).toBe(25);
@@ -97,16 +98,44 @@ test("gacha: published rates, 10-pull guarantee, hard pity", () => {
     const N = 200000; for (let i = 0; i < N; i++) { const r = E.rollRarity(pool, 0, rng); counts[r] = (counts[r] || 0) + 1; }
     for (const r of RARITIES) expect(Math.abs((counts[r] || 0) / N * 100 - rates[r])).toBeLessThan(0.35);
   }
-  const s = E.newSave("KIR", world, 3, 0); s.res.gold = 1e9;
-  const rng = mulberry32(9); let since = 0, maxSince = 0;
+  const s = E.newSave("KIR", world, 3, 0); s.res.gems = 1e9;
+  const rng = mulberry32(9); let since = 0, maxSince = 0, sinceSSR = 0, maxSinceSSR = 0;
   for (let k = 0; k < 300; k++) {
-    const out = E.pull(s, "hero", 10, "gold", rng)!;
-    expect(out.some(o => RARITIES.indexOf(o.rarity) >= RARITIES.indexOf("SR"))).toBe(true);
-    for (const o of out) { since = ["UR", "LR", "EX"].includes(o.rarity) ? 0 : since + 1; maxSince = Math.max(maxSince, since); }
+    const out = E.pull(s, "hero", 10, rng)!;
+    expect(out.some(o => RARITIES.indexOf(o.rarity) >= RARITIES.indexOf("SSR"))).toBe(true); // every 10-pull has an SSR+
+    for (const o of out) { since = ["UR", "LR", "EX"].includes(o.rarity) ? 0 : since + 1; maxSince = Math.max(maxSince, since);
+      sinceSSR = RARITIES.indexOf(o.rarity) >= RARITIES.indexOf("SSR") ? 0 : sinceSSR + 1; maxSinceSSR = Math.max(maxSinceSSR, sinceSSR); }
   }
   expect(maxSince).toBeLessThan(CFG.gacha.hardPity);
+  // singles share the same counter: never 10 in a row without SSR+
+  for (let k = 0; k < 2000; k++) { const [o] = E.pull(s, "hero", 1, rng)!; sinceSSR = RARITIES.indexOf(o.rarity) >= RARITIES.indexOf("SSR") ? 0 : sinceSSR + 1; maxSinceSSR = Math.max(maxSinceSSR, sinceSSR); }
+  expect(maxSinceSSR).toBeLessThanOrEqual(CFG.gacha.ssrPity - 1);
+  // weaker top rates than before: base SSR+ ≤ 5% for the nation pool
+  const hr = E.effectiveRates("hero"); expect(hr.SSR + hr.UR + hr.LR + hr.EX).toBeLessThanOrEqual(5);
   // duplicates become shards
   expect(Object.values(s.heroes).some(h => h.shards > 0)).toBe(true);
+});
+
+test("gems: cost, no other currency, earning and exchange", () => {
+  const s = E.newSave("KIR", world, 3, 0);
+  expect(s.res.gems).toBe(CFG.gems.start);
+  const t0 = s.res.treasury, g0 = s.res.gold;
+  expect(E.pull(s, "hero", 10, mulberry32(1))).toBeNull(); // 480 < 1600
+  expect(E.pull(s, "hero", 1, mulberry32(1))).not.toBeNull();
+  expect(s.res.gems).toBe(CFG.gems.start - CFG.gacha.pools.hero.gems);
+  expect(s.res.treasury).toBe(t0); expect(s.res.gold).toBe(g0);
+  // first clears pay once; every 10th stage pays the milestone bonus
+  const before = s.res.gems; s.stage = 10; s.maxStage = 10; s.wave = CFG.stage.wavesPerStage;
+  E.advanceWave(s, true); expect(s.res.gems - before).toBe(CFG.gems.stageFirstClear + CFG.gems.milestone);
+  const mid = s.res.gems; s.stage = 5; s.wave = CFG.stage.wavesPerStage; E.advanceWave(s, true); expect(s.res.gems).toBe(mid); // replay pays nothing
+  // daily gift once per day
+  const d = new Date(2026, 11, 1, 9).getTime();
+  expect(E.claimDailyGems(s, d)).toBe(CFG.gems.dailyGift); expect(E.claimDailyGems(s, d + 3600e3)).toBe(0); expect(E.claimDailyGems(s, d + 86400e3)).toBe(CFG.gems.dailyGift);
+  // exchange 3 gold → 1 gem
+  s.res.gold = 30; const gm = s.res.gems; expect(E.exchangeGoldForGems(s, 10)).toBe(true); expect(s.res.gold).toBe(0); expect(s.res.gems).toBe(gm + 10); expect(E.exchangeGoldForGems(s, 1)).toBe(false);
+  // migration grants the starting gems once to old saves
+  const old = JSON.parse(JSON.stringify(s)); delete old.res.gems; for (const k in old.pity) delete old.pity[k].sinceSSR;
+  const m = E.migrate(old); expect(m.res.gems).toBe(CFG.gems.start); expect(m.pity.hero.sinceSSR).toBe(0);
 });
 
 test("plaza stacking decays and gear ops work", () => {

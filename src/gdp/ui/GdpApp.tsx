@@ -79,6 +79,7 @@ export default function GdpApp() {
     const p = getProfile(); const rng = E.rngOf(s);
     const k = E.syncKnowledge(s, p.correct, p.achievements, rng);
     if (k.granted.includes("oneSweep")) banner({ kind: "unlock", text: L("一刀切武器已解锁", "One Sweep weapon unlocked"), sub: L("来自主游戏的“一刀切”成就", "From your ONE SWEEP achievement") });
+    const dg = E.claimDailyGems(s); if (dg) banner({ kind: "unlock", text: L(`每日补给 💎 +${dg}`, `Daily supply 💎 +${dg}`), sub: L("每天登录可领取一次宝石", "Gems once per day") });
     E.refreshBosses(s); save();
   }, [!!s, !!world]);
 
@@ -163,6 +164,7 @@ export default function GdpApp() {
           <div className="res">
             <span title={L("GDP（经济规模）", "GDP")}>📈 {fmtMoney(s.res.gdp, lang)}</span>
             <span title={L("国库资金", "Treasury")}>💰 {fmtNum(s.res.treasury)}</span>
+            <span className="gems" title={L("宝石（召唤用）", "Gems (summons)")}>💎 {fmtNum(s.res.gems)}</span>
             <span title={L("黄金储备", "Gold")}>🥇 {fmtNum(s.res.gold)}</span>
             <span title={L("地理知识点", "Knowledge")}>🧠 {fmtNum(s.res.kp)}</span>
             <span title={L("装备材料", "Materials")}>🔩 {fmtNum(s.res.mats)}</span>

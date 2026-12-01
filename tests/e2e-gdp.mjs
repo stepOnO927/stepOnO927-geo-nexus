@@ -25,22 +25,36 @@ ok('Auto battle runs: kills and income accumulate', s.stats.kills >= 1 && s.res.
 await p.screenshot({ path: `${SHOTS}/g2-battle.png` });
 
 // give resources for testing other systems (local save edit)
-await patch(() => { const s = JSON.parse(localStorage.getItem('geonexus.gdp.v1')); s.res.gold = 2000; s.res.treasury = 1e6; s.res.mats = 500; s.lastSeen = Date.now() - 20 * 3600 * 1000; s.rate = { t: 5, g: 0.2 }; localStorage.setItem('geonexus.gdp.v1', JSON.stringify(s)); });
+await patch(() => { const s = JSON.parse(localStorage.getItem('geonexus.gdp.v1')); s.res.gold = 2000; s.res.gems = 20000; s.res.treasury = 1e6; s.res.mats = 500; s.lastSeen = Date.now() - 20 * 3600 * 1000; s.rate = { t: 5, g: 0.2 }; localStorage.setItem('geonexus.gdp.v1', JSON.stringify(s)); });
 const off = await p.locator('.gdp-modal').innerText().catch(() => '');
 ok('Offline earnings popup capped at 8 h', /8\.0 小时|8\.0 h/.test(off), off.split('\n').slice(0, 2).join(' / '));
 await p.click('.gdp-modal .gbtn');
 
 // gacha
 await tab('召唤');
-await p.click('text=×10 🥇');
-await p.waitForTimeout(300);
-const show = await p.locator('.summon').count();
-if (show) { await p.screenshot({ path: `${SHOTS}/g2-summon.png` }); await p.click('.summon .skip'); }
-ok('10-pull returns 10 results (cinematic skippable)', (await p.locator('.pr').count()) === 10, show ? 'cinematic shown & skipped' : 'no SSR+ this time');
+const gems0 = (await save()).res.gems;
+await p.click('text=十连 💎');
+await p.waitForSelector('.pseq', { timeout: 3000 });
+await p.waitForTimeout(500); await p.screenshot({ path: `${SHOTS}/g5-summon-altar.png` });
+await p.waitForTimeout(1600);
+if (await p.locator('.summon').count()) { await p.screenshot({ path: `${SHOTS}/g2-summon.png` }); await p.click('.summon .skip'); }
+if (await p.locator('.civ-pull').count()) await p.click('.civ-pull');
+await p.waitForSelector('.pseq .pcard', { timeout: 6000 });
+await p.waitForTimeout(900); await p.screenshot({ path: `${SHOTS}/g5-summon-cards.png` });
+const nCards = await p.locator('.pseq .pcard').count();
+await p.click('text=全部翻开'); await p.waitForTimeout(900);
+const ups = await p.locator('.pseq .pcard.up').count();
+const ssrCards = await p.locator('.pseq .pcard.up.r-SSR, .pseq .pcard.up.r-UR, .pseq .pcard.up.r-LR, .pseq .pcard.up.r-EX').count();
+await p.screenshot({ path: `${SHOTS}/g5-summon-flipped.png` });
+await p.click('.pseq .pseq-foot .gbtn');
+ok('10-pull: altar → cards flip; ≥1 SSR+ guaranteed; costs 1600 💎', nCards === 10 && ups === 10 && ssrCards >= 1 && (await p.locator('.pr').count()) === 10 && gems0 - (await save()).res.gems === 1600, `cards=${nCards} SSR+=${ssrCards}`);
 await p.screenshot({ path: `${SHOTS}/g2-gacha.png` });
-for (let i = 0; i < 6; i++) { await p.click('text=×10 🥇'); await p.waitForTimeout(200); if (await p.locator('.summon').count()) await p.click('.summon .skip'); }
+const skipSeq = async () => { for (let k = 0; k < 8 && await p.locator('.pseq').count(); k++) { if (await p.locator('.summon').count()) await p.click('.summon .skip'); else if (await p.locator('.civ-pull').count()) await p.click('.civ-pull'); else await p.click('.pseq', { position: { x: 5, y: 5 } }); await p.waitForTimeout(250); } };
+for (let i = 0; i < 6; i++) { await p.click('text=十连 💎'); await p.waitForTimeout(150); await skipSeq(); }
 s = await save();
-ok('Pull history and pity persist', s.history.length >= 70 && s.stats.pulls >= 70, `pulls=${s.stats.pulls} sinceTop=${s.pity.hero.sinceTop}`);
+ok('Pull history and pity persist; treasury/gold untouched by pulls', s.history.length >= 70 && s.stats.pulls >= 70 && s.res.gold >= 2000, `pulls=${s.stats.pulls} sinceTop=${s.pity.hero.sinceTop} sinceSSR=${s.pity.hero.sinceSSR}`);
+const ex0 = await save(); await p.click('text=+10 💎'); s = await save();
+ok('Gold → gem exchange (3:1)', s.res.gems - ex0.res.gems === 10 && ex0.res.gold - s.res.gold >= 28, `gold ${Math.round(ex0.res.gold)}→${Math.round(s.res.gold)}`);
 
 // heroes: level up
 await tab('角色');
@@ -148,12 +162,15 @@ ok('Changing chapter changes the battle scene', new Set([sc1, sc2, sc3]).size ==
 const props = await p.locator('.battle .scene .prop').count();
 const moving = await p.evaluate(() => [...document.querySelectorAll('.battle .scene .mv, .battle .scene .fx')].filter(e => getComputedStyle(e).animationName !== 'none' || e.querySelector('[class]')).length);
 ok('Scene has live background objects', props > 0 && moving > 0, `props=${props} animated=${moving}`);
-const t1 = await p.evaluate(() => getComputedStyle(document.querySelector('.battle .scene .layer.mid')).transform); await p.waitForTimeout(1200);
-const t2 = await p.evaluate(() => getComputedStyle(document.querySelector('.battle .scene .layer.mid')).transform);
-const t3 = await p.evaluate(() => getComputedStyle(document.querySelector('.battle .scene .layer.far')).transform);
+const t1 = await p.evaluate(() => getComputedStyle(document.querySelector('.battle .scene .bg-strip.midg')).transform); await p.waitForTimeout(1200);
+const t2 = await p.evaluate(() => getComputedStyle(document.querySelector('.battle .scene .bg-strip.midg')).transform);
+const t3 = await p.evaluate(() => getComputedStyle(document.querySelector('.battle .scene .bg-strip.far')).transform);
 ok('Multi-layer parallax moves (layers at different speeds)', t1 !== t2 && t2 !== t3, `${t1} → ${t2} | far ${t3}`);
 const covered = await p.evaluate(() => { const us = [...document.querySelectorAll('.battle .war-scene .unit.k-hero .art, .battle .war-scene .unit.k-city .art')]; return us.filter(u => { const r = u.getBoundingClientRect(); const el = document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2); return el && !el.closest('.unit') && !el.closest('.wpop') && !el.closest('.env-hud'); }).length; });
 ok('Background never covers the fighters', covered === 0, `covered=${covered}`);
+const feet = await p.evaluate(() => { const sc = document.querySelector('.battle .scene').getBoundingClientRect(); const hz = sc.top + sc.height * 0.44;
+  const us = [...document.querySelectorAll('.battle .war-scene .unit:not(.dead)')]; return { n: us.length, bad: us.filter(u => { const r = u.getBoundingClientRect(); return r.top + r.height * 0.85 < hz - 2; }).length }; });
+ok('Every fighter stands on the ground plane (feet below the horizon)', feet.n > 0 && feet.bad === 0, `units=${feet.n} floating=${feet.bad}`);
 const fps = await p.evaluate(() => new Promise(r => { let n = 0; const t0 = performance.now(); const f = () => { n++; if (performance.now() - t0 < 2000) requestAnimationFrame(f); else r(n / 2); }; requestAnimationFrame(f); }));
 ok('Scene + bullets keep a usable frame rate', fps >= 20, `${fps} fps (headless)`);
 await p.screenshot({ path: `${SHOTS}/g4-scene.png` });
