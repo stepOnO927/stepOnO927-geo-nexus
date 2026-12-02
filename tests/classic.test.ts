@@ -189,3 +189,27 @@ test("only official boards go online; custom challenges and exams never do", () 
   expect(isGlobalBoard("mode:flag")).toBe(true); expect(isGlobalBoard("daily:2026-12-01")).toBe(true); expect(isGlobalBoard("rank:div")).toBe(true);
   for (const k of ["custom:123", "exam:malta", "boss:penguin", "rank:accuracy", "daily", "mode:Flag;drop"]) expect(isGlobalBoard(k)).toBe(false);
 });
+
+// ---------------- flag L05 / L06 banks ----------------
+test("L06 obscure flag bank: free licences, same-kind look-alikes, unique names, no contested flags, simplified Chinese", () => {
+  const d = J("public/data/flags_obscure.json"); const it = d.items as any[];
+  expect(it.length).toBeGreaterThanOrEqual(600);
+  const kinds = { e: 0, r: 0, h: 0 } as Record<string, number>; it.forEach(x => kinds[x.k]++);
+  expect(kinds.e).toBeGreaterThan(150); expect(kinds.r).toBeGreaterThan(100); expect(kinds.h).toBeGreaterThan(200);
+  const FREE = /^(Public domain|CC0|CC BY(-SA)? [0-9.]+( [a-z]{2})?|Attribution|Copyrighted free use)$/;
+  const names = new Set<string>();
+  for (const x of it) {
+    expect(x.lic).toMatch(FREE); expect(x.file).toMatch(/\.(svg|png)$/i);
+    expect(x.look.length).toBe(8); for (const j of x.look) { expect(it[j]).toBeDefined(); expect(it[j].k).toBe(x.k); expect(j).not.toBe(it.indexOf(x)); }
+    const key = x.k + ":" + x.zh; expect(names.has(key)).toBe(false); names.add(key);
+    expect(x.zh + x.en).not.toMatch(/维吾尔|藏族|西藏|东突|台湾|Uyghur|Tibet|Formosa/);
+    expect([...x.zh].every(c => !(/[一-鿿]/.test(c)) || /[一-鿿]/.test(c) && !"國亞爾維羅蘭納馬島蘇區東獨軍聯".includes(c))).toBe(true);
+    if (x.k === "h") expect(x.ctx[0]).toMatch(/\d{3,4}/);
+  }
+});
+test("L05 look-alike lists: every bundled flag has 8 nearest neighbours, mirror-aware", () => {
+  const look = J("public/data/flaglook.json"); const ids = new Set([...meta.countries.map((c: any) => c.id), ...meta.territories.map((t: any) => t.id)]);
+  for (const id of ids) { expect(look[id].length).toBe(8); look[id].forEach((x: string) => { expect(ids.has(x)).toBe(true); expect(x).not.toBe(id); }); }
+  expect(look.ROU.slice(0, 3)).toContain("TCD"); expect(look.IDN.slice(0, 2)).toContain("MCO");
+  expect(look.IRL.slice(0, 3)).toContain("CIV"); // mirrored tricolour
+});

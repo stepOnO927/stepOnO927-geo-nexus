@@ -649,3 +649,9 @@ td.ok { color: var(--green); } td.bad { color: var(--red); }
 .bingo.b4 .bc { height: 96px; display: flex; flex-direction: column; justify-content: center; gap: 4px; padding: 6px; font-weight: 500; }
 .bingo .bc small { font-size: 11px; line-height: 1.25; color: var(--muted); }
 .bingo .bc.ok small { color: var(--text); } .bingo .bc.sel { border-color: var(--cyan); box-shadow: 0 0 10px var(--cyan); }
+.choices.six { grid-template-columns: 1fr 1fr 1fr; width: min(820px, 100%); }
+@media (max-width: 700px) { .choices.six { grid-template-columns: 1fr 1fr; } }
+.choice .opt-l { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; text-align: left; }
+.choice .opt-l small { font-size: 11px; color: var(--muted); }
+.flag-credit { font-size: 11px; color: var(--muted); margin: -4px 0 6px; text-align: center; max-width: 620px; }
+.flag-stage img[src*="wikimedia"] { background: #fff; }

@@ -182,6 +182,27 @@ async function answerOne(p) {
   await p.waitForSelector('[data-online=error], .room-code', { timeout: 15000 });
   ok('Online duel lobby handles quick match (offline → error shown)', true);
 }
+// 12. Flag levels: L05 uses the visually nearest options; L06 is six-option and needs the network
+{
+  const p = await page();
+  await go(p, '/flags'); await p.waitForSelector('[data-act=flags-start]');
+  ok('Flag setup offers L06 不可能', await p.locator('button:has-text("L06")').count() === 1);
+  await p.click('button:has-text("L05")'); await p.waitForTimeout(300);
+  const pool5 = await p.locator('.fine').filter({ hasText: /题库规模/ }).innerText();
+  ok('L05 pool is larger than the old look-alike pool (27 groups)', +(pool5.match(/(\d+)/) || [0, 0])[1] > 80, pool5);
+  await p.click('[data-act=flags-start]'); await p.waitForSelector('.choice');
+  ok('L05 shows four options', await p.locator('.choice').count() === 4);
+  await go(p, '/flags'); await p.click('button:has-text("L06")'); await p.waitForTimeout(500);
+  const pool6 = await p.locator('.fine').filter({ hasText: /题库规模/ }).innerText();
+  ok('L06 bank has 600+ obscure flags', +(pool6.match(/(\d+)/) || [0, 0])[1] >= 600, pool6);
+  await p.click('[data-act=flags-start]');
+  await p.waitForSelector('.choice, [data-flags-offline]', { timeout: 20000 });
+  if (await p.locator('.choice').count()) ok('L06 shows six options', await p.locator('.choice').count() === 6);
+  await p.waitForSelector('[data-flags-offline]', { timeout: 30000 });
+  ok('L06 offline: clear notice instead of an endless skip loop', true);
+  const seen = await p.evaluate(() => Object.keys(JSON.parse(localStorage.getItem('geonexus.profile.v1') || '{}').flagsSeen || {}).filter(k => k.startsWith('O')).length);
+  ok('L06 answers never enter national-flag statistics', seen === 0);
+}
 ok('No console errors', errors.length === 0, errors.slice(0, 5).join(' | '));
 await browser.close();
 const fail = results.filter(r => !r.pass).length;

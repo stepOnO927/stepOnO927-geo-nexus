@@ -128,13 +128,13 @@ export function Choices({ options, onPick, state, disabled }: { options: { id: s
   useEffect(() => {
     const k = (e: KeyboardEvent) => {
       if (disabled || (e.target as HTMLElement)?.tagName === "INPUT") return;
-      const i = ["1", "2", "3", "4"].indexOf(e.key);
+      const i = ["1", "2", "3", "4", "5", "6"].indexOf(e.key);
       if (i >= 0 && options[i]) onPick(options[i].id);
     };
     addEventListener("keydown", k); return () => removeEventListener("keydown", k);
   }, [options, onPick, disabled]);
   return (
-    <div className="choices">
+    <div className={`choices ${options.length > 4 ? "six" : ""}`}>
       {options.map((o, i) => {
         const cls = state?.correct === o.id ? "ok" : state?.picked === o.id ? "bad" : "";
         return <button key={o.id} className={`choice ${cls}`} disabled={disabled} onClick={() => onPick(o.id)}><kbd>{i + 1}</kbd>{o.label}</button>;
