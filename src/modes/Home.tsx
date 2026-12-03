@@ -8,7 +8,7 @@ import { sfx } from "../core/sound";
 
 export const MODES: { code: string; path: string; name: string; zh: string; desc: [string, string]; icon: string }[] = [
   { code: "01", path: "/domination", name: "GLOBAL DOMINATION", zh: "全球征服", desc: ["输入名称点亮整张地图", "Type names to light up the map"], icon: "globe" },
-  { code: "02", path: "/flags", name: "FLAG INTELLIGENCE", zh: "国旗情报", desc: ["五级难度 · 相似旗帜专项", "5 tiers · look-alike flags"], icon: "flag" },
+  { code: "02", path: "/flags", name: "FLAG INTELLIGENCE", zh: "国旗情报", desc: ["七级难度 · 相似旗帜专项", "7 tiers · look-alike flags"], icon: "flag" },
   { code: "03", path: "/unknown", name: "UNKNOWN NATION", zh: "这是哪个国家？", desc: ["逐条解锁情报，越早答越高分", "Clues unlock over time — guess early"], icon: "intel" },
   { code: "04", path: "/precision", name: "PRECISION STRIKE", zh: "精确定位", desc: ["无边界地图上精确落点", "Pin countries on a borderless map"], icon: "target" },
   { code: "05", path: "/capital-strike", name: "CAPITAL STRIKE", zh: "首都定位", desc: ["在地图上点出首都，越近分越高", "Pin the capital — closer scores more"], icon: "star" },

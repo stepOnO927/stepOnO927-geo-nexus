@@ -1,3 +1,4 @@
+import { FORTRESS_FLAGS, L07_OBSCURE, hasQualifyingFlagHistory, qualifiesForL07 } from "../src/modes/flagL07";
 // CLASSIC II acceptance tests: question engine, rank system, rewards, assets, big numbers.
 import { test, expect } from "bun:test";
 import { readFileSync } from "fs";
@@ -212,4 +213,30 @@ test("L05 look-alike lists: every bundled flag has 8 nearest neighbours, mirror-
   for (const id of ids) { expect(look[id].length).toBe(8); look[id].forEach((x: string) => { expect(ids.has(x)).toBe(true); expect(x).not.toBe(id); }); }
   expect(look.ROU.slice(0, 3)).toContain("TCD"); expect(look.IDN.slice(0, 2)).toContain("MCO");
   expect(look.IRL.slice(0, 3)).toContain("CIV"); // mirrored tricolour
+});
+
+test("L07 unlock requires a complete L06 fifty-question run at 75% accuracy", () => {
+  expect(qualifiesForL07("6", 50, 50, 38)).toBe(true);
+  expect(qualifiesForL07("6", 50, 50, 37)).toBe(false);
+  expect(qualifiesForL07("6", 50, 49, 49)).toBe(false);
+  expect(qualifiesForL07("6", 0, 50, 50)).toBe(false);
+  expect(qualifiesForL07("6", 20, 20, 20)).toBe(false);
+  expect(qualifiesForL07("5", 50, 50, 50)).toBe(false);
+  const record = { mode: "flags", label: "Flag Intelligence · IMPOSSIBLE · 50", norm: 0.76, grade: "A", score: "0", at: 0 };
+  expect(hasQualifyingFlagHistory([record])).toBe(true);
+  expect(hasQualifyingFlagHistory([{ ...record, label: "国旗情报 · 不可能 · 50" }])).toBe(true);
+  expect(hasQualifyingFlagHistory([{ ...record, label: "Flag Intelligence · IMPOSSIBLE · ∞" }])).toBe(false);
+});
+test("L07 curated flags exist, have unique labels and support six choices per category", () => {
+  const obscure = (J("public/data/flags_obscure.json").items as { id: string; k: string; file: string; en: string; zh: string }[])
+    .filter(x => L07_OBSCURE.has(x.id));
+  expect(obscure.length).toBe(L07_OBSCURE.size);
+  expect(obscure.filter(x => x.k === "e").length).toBeGreaterThanOrEqual(6);
+  expect(obscure.filter(x => x.k === "h").length).toBeGreaterThanOrEqual(6);
+  expect(FORTRESS_FLAGS.length).toBe(6);
+  const all = [...obscure, ...FORTRESS_FLAGS];
+  expect(all.length).toBeGreaterThanOrEqual(50);
+  for (const field of ["file", "en", "zh"] as const) {
+    expect(new Set(all.map(item => item[field])).size).toBe(all.length);
+  }
 });
