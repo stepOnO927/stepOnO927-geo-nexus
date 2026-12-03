@@ -33,17 +33,26 @@ interface Q { item: Item; options: Item[] }
 interface Ans { q: Q; picked: string; ok: boolean; ms: number; pts: number }
 
 function itemOf(id: string): Item {
-  if (id.startsWith("O") && OBSCURE) return obscureItem(+id.slice(1));
+  if (/^O\d+$/.test(id) && OBSCURE) return obscureItem(+id.slice(1));
   const c = BY_ID[id]; if (c) return { id, flag: c.flag, en: c.en, zh: c.zh };
   const t = META!.territories.find(t => t.id === id)!; return { id, flag: t.flag, en: t.en, zh: t.zh, terr: true };
 }
 
+// These additions apply only to Flag Intelligence. Country tiers are shared by other modes.
+const FLAG_ADDITIONS = {
+  "1": "AUT BEL CUB CZE FIN IDN IRL ISL MYS NPL NZL PAK PHL POL PRT SGP THA UKR VNM CHL KEN MAR".split(" "),
+  "2": "AFG ALB ARM BGR BOL CRI CYP DZA ECU EST GEO GHA HRV JOR KHM KWT LTU MNG PAN ROU SRB TUN TZA ZWE".split(" "),
+  "3": "ATG BHR BTN CPV ERI GAB GIN GMB GUY KGZ LBR LCA MDV MLI MUS MWI NER PSE SLB SSD TCD TJK TKM TLS WSM".split(" "),
+  "4": "AND BHS BIH BLR BLZ BRB BRN BWA CIV CMR DJI GTM HND LIE LSO LVA MCO MDA MKD MMR MNE MOZ NAM OMN SDN SMR SUR".split(" "),
+  "5": "AFG AGO BEN BRN BWA CRI CZE DJI GTM KHM LBY LSO MLT MMR MNE NAM OMN PAN PNG PRK RWA SGP SOM SUR UZB VAT ZWE".split(" "),
+};
+
 function buildPool(bank: Bank, reviewIds?: string[]): string[] {
   const cs = META!.countries;
   switch (bank) {
-    case "1": case "2": case "3": case "4": return cs.filter(c => c.tier === +bank).map(c => c.id);
+    case "1": case "2": case "3": case "4": return [...cs.filter(c => c.tier === +bank).map(c => c.id), ...FLAG_ADDITIONS[bank]];
     case "5": // MASTER: look-alike groups + the hardest country tier + territories, with visually nearest options
-      return [...new Set([...META!.similar.flat(), ...cs.filter(c => c.tier === 4).map(c => c.id), ...META!.territories.map(t => t.id)])];
+      return [...new Set([...META!.similar.flat(), ...cs.filter(c => c.tier === 4).map(c => c.id), ...META!.territories.map(t => t.id), ...FLAG_ADDITIONS[bank]])];
     case "6": return (OBSCURE || []).map((_, i) => "O" + i);
     case "IDENT": return [...new Set(META!.similar.flat())];
     case "WORLD": return cs.map(c => c.id);
@@ -53,7 +62,7 @@ function buildPool(bank: Bank, reviewIds?: string[]): string[] {
 }
 
 export default function Flags({ pool }: { pool?: string }) {
-  const { L, lang } = useLang();
+  const { L } = useLang();
   const reviewIds = pool ? pool.split(",") : undefined;
   const [bank, setBank] = useState<Bank>(reviewIds ? "REVIEW" : "1");
   const [count, setCount] = useState(reviewIds ? Math.min(20, reviewIds.length) : 10);
@@ -63,14 +72,14 @@ export default function Flags({ pool }: { pool?: string }) {
   if (!playing) return (
     <div className="screen"><TopBar code="02" title="FLAG INTELLIGENCE" />
       <div className="setup">
-        <p className="lead">{L("识别旗帜，四选一。数字键 1–4 可快速作答。", "Identify the flag from four options. Keys 1–4 answer instantly.")}</p>
+        <p className="lead">{bank === "6" ? L("识别旗帜，六选一。数字键 1–6 可快速作答。", "Identify the flag from six options. Keys 1–6 answer instantly.") : L("识别旗帜，四选一。数字键 1–4 可快速作答。", "Identify the flag from four options. Keys 1–4 answer instantly.")}</p>
         <Seg label={L("难度", "DIFFICULTY")} value={bank} onChange={setBank} options={(["1", "2", "3", "4", "5", "6"] as Bank[]).map(b => [b, `L0${b} ${L(...LEVELS[b])}`] as [Bank, string])} />
         <Seg label={L("专项题库", "SPECIAL BANKS")} value={bank} onChange={setBank} options={(["WORLD", "TERR", "IDENT"] as Bank[]).map(b => [b, L(...LEVELS[b])] as [Bank, string])} />
         <Seg label={L("题量", "QUESTIONS")} value={count} onChange={setCount} options={[[10, "10"], [20, "20"], [50, "50"], [0, L("无限（3次错误结束）", "Endless (3 strikes)")]]} />
         <button className="btn primary big" data-act="flags-start" disabled={!banks || !buildPool(bank).length} onClick={() => { setPlaying(true); setRun(r => r + 1); }}>{L("开始", "START")} ▸</button>
-        {bank === "5" && <p className="fine">{L("L05 大师：相似旗帜 + 最难一档国家 + 地区与领地；三个干扰项是按颜色布局（含左右镜像）算出的最相似旗帜。", "L05 Master: look-alike groups, the hardest country tier and territories; the three wrong options are the visually closest flags (colour layout, mirror-aware).")}</p>}
-        {bank === "6" && <p className="fine warn-msg">{L("L06 不可能：非洲等地的民族与部落旗、冷门的一级行政区旗、早已消失的历史政权旗。六选一，干扰项全部是同类中长得最像的旗帜。图片从 Wikimedia Commons 在线加载，每面旗下方标注作者与许可。", "L06 Impossible: ethnic and tribal flags, obscure first-level regions and long-gone historical states. Six options, all the most similar flags of the same kind. Images load from Wikimedia Commons; author and licence are shown under each flag.")}</p>}
-        <p className="fine">{L("题库规模：", "Pool size: ")}{banks ? buildPool(bank).length : "…"} · {L("国旗与领地旗：hampusborgos/country-flags（公有领域，依据各国法规绘制）。L06 的民族 / 部落、地区与历史旗帜：Wikidata 记录的旗帜文件，图片来自 Wikimedia Commons，逐面标注作者与许可。", "National and territory flags: hampusborgos/country-flags (public domain, drawn to national specs). L06 ethnic/tribal, regional and historical flags: the flag files recorded on Wikidata, images from Wikimedia Commons with author and licence on every flag.")}</p>
+        {bank === "5" && <p className="fine">{L("L05 大师：相似旗帜、最难一档国家、地区与领地，以及其他易混国旗；三个干扰项是按颜色布局（含左右镜像）算出的最相似旗帜。", "L05 Master: look-alike groups, the hardest country tier, territories and more easily confused national flags; the three wrong options are the visually closest flags (colour layout, mirror-aware).")}</p>}
+        {bank === "6" && <p className="fine warn-msg">{L("L06 不可能：非洲等地的民族与部落旗、冷门的一级行政区旗、早已消失的历史政权旗。六选一，干扰项来自同类的相似旗帜。图片从 Wikimedia Commons 在线加载，每面旗下方标注作者与许可。", "L06 Impossible: ethnic and tribal flags, obscure first-level regions and long-gone historical states. Six options, similar flags of the same kind. Images load from Wikimedia Commons; author and licence are shown under each flag.")}</p>}
+        <p className="fine">{L("题库规模：", "Pool size: ")}{banks ? buildPool(bank).length : "…"} · {L("国旗与领地旗：hampusborgos/country-flags（公有领域，依据各国法规绘制）。L06 的民族 / 部落、地区与历史旗帜：图片来自 Wikimedia Commons，逐面标注作者与许可。", "National and territory flags: hampusborgos/country-flags (public domain, drawn to national specs). L06 ethnic/tribal, regional and historical flags: images from Wikimedia Commons with author and licence on every flag.")}</p>
       </div>
     </div>
   );
