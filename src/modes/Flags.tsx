@@ -8,7 +8,7 @@ import { fx } from "../core/fx";
 import { recordItem, getProfile, updateProfile, useProfile } from "../core/store";
 import { checkCounters } from "../core/achievements";
 import { distractors, brief, similarOf } from "./quiz";
-import { FORTRESS_FLAGS, L07_OBSCURE, L07_QUESTIONS, L07_REQUIRED, L07_UNLOCK, hasQualifyingFlagHistory, qualifiesForL07 } from "./flagL07";
+import { FORTRESS_FLAGS, L07_OBSCURE, L07_QUESTIONS, L07_REQUIRED, L07_UNLOCK, hasQualifyingFlagHistory, qualifiesForL07, fortressDistractors } from "./flagL07";
 
 type Bank = "1" | "2" | "3" | "4" | "5" | "6" | "7" | "WORLD" | "TERR" | "IDENT" | "REVIEW";
 const LEVELS: Record<string, [string, string]> = { "1": ["新兵", "RECRUIT"], "2": ["侦察员", "SCOUT"], "3": ["专家", "SPECIALIST"], "4": ["精英", "ELITE"], "5": ["大师", "MASTER"], "6": ["不可能", "IMPOSSIBLE"], "7": ["深渊", "ABYSS"], WORLD: ["世界旗帜", "WORLD FLAGS"], TERR: ["地区与领地", "TERRITORIES"], IDENT: ["相似旗帜", "IDENTICAL"], REVIEW: ["智能复习", "REVIEW"] };
@@ -98,7 +98,7 @@ export default function Flags({ pool }: { pool?: string }) {
           `解锁 L07：完成 L06 不可能的 ${L07_QUESTIONS} 题单局挑战，正确率至少 75%（答对至少 ${L07_REQUIRED} 题）。`,
           `Unlock L07 by finishing one L06 Impossible run of ${L07_QUESTIONS} questions with at least 75% accuracy (${L07_REQUIRED} correct).`
         )} <button className="btn" onClick={() => { setBank("6"); setCount(L07_QUESTIONS); }}>{L("设置解锁挑战", "SET UP UNLOCK RUN")}</button></p>}
-        {bank === "7" && <p className="fine warn-msg">{L("非洲族群、消失的政权、城堡卫队与要塞旗帜。六选一，答题前隐藏年代和地区提示。", "African peoples, defunct states, castle guards and fortress flags. Six choices with dates and regions hidden until you answer.")}</p>}
+        {bank === "7" && <p className="fine warn-msg">{L(`非洲族群、消失的政权、城堡卫队与要塞旗帜。城堡与要塞独立题库共 ${FORTRESS_FLAGS.length} 面，优先匹配同类干扰项。六选一，答题前隐藏年代和地区提示。`, `African peoples, defunct states, castle guards and fortress flags. ${FORTRESS_FLAGS.length} independent fortress flags with curated peers. Six choices with dates and regions hidden until you answer.`)}</p>}
         <p className="fine">{L("题库规模：", "Pool size: ")}{banks ? buildPool(bank).length : "…"} · {L("国旗与领地旗：hampusborgos/country-flags（公有领域，依据各国法规绘制）。L06–L07 的冷门旗帜：图片来自 Wikimedia Commons，逐面标注作者与许可。", "National and territory flags: hampusborgos/country-flags (public domain, drawn to national specs). L06–L07 obscure flags: images from Wikimedia Commons with author and licence on every flag.")}</p>
       </div>
     </div>
@@ -129,17 +129,17 @@ function Game({ bank, count, reviewIds, onRetry, onOpenAbyss }: { bank: Bank; co
     let opts: string[];
     if (bank === "7") {
       if (id.startsWith("F")) {
-        opts = order.filter(other => other.startsWith("F") && other !== id);
+        opts = fortressDistractors(+id.slice(1), rng);
       } else {
         const current = OBSCURE![+id.slice(1)];
         const nearby = (item.look || []).map(j => "O" + j).filter(other =>
-          OBSCURE![+other.slice(1)].file !== current.file && order.includes(other));
+          other !== id && OBSCURE![+other.slice(1)]?.file !== current.file && order.includes(other));
         const remaining = order.filter(other => {
           if (other === id || !other.startsWith("O") || nearby.includes(other)) return false;
           const candidate = OBSCURE![+other.slice(1)];
           return candidate.k === current.k && candidate.file !== current.file;
         });
-        opts = [...nearby, ...shuffle(remaining, rng)].slice(0, 5);
+        opts = [...new Set([...shuffle(nearby.slice(0, 8), rng), ...shuffle(remaining, rng)])].slice(0, 5);
       }
     } else if (bank === "6") { // five most confusing same-kind look-alikes (random 5 of the nearest 8)
       opts = shuffle((item.look || []).map(j => "O" + j), rng).slice(0, 5);
