@@ -1,4 +1,4 @@
-import { FORTRESS_FLAGS, L07_OBSCURE, hasQualifyingFlagHistory, qualifiesForL07 } from "../src/modes/flagL07";
+import { FORTRESS_FLAGS, L07_OBSCURE, hasQualifyingFlagHistory, qualifiesForL07, fortressDistractors } from "../src/modes/flagL07";
 // CLASSIC II acceptance tests: question engine, rank system, rewards, assets, big numbers.
 import { test, expect } from "bun:test";
 import { readFileSync } from "fs";
@@ -233,10 +233,27 @@ test("L07 curated flags exist, have unique labels and support six choices per ca
   expect(obscure.length).toBe(L07_OBSCURE.size);
   expect(obscure.filter(x => x.k === "e").length).toBeGreaterThanOrEqual(6);
   expect(obscure.filter(x => x.k === "h").length).toBeGreaterThanOrEqual(6);
-  expect(FORTRESS_FLAGS.length).toBe(6);
+  expect(FORTRESS_FLAGS.length).toBeGreaterThanOrEqual(12);
   const all = [...obscure, ...FORTRESS_FLAGS];
   expect(all.length).toBeGreaterThanOrEqual(50);
   for (const field of ["file", "en", "zh"] as const) {
     expect(new Set(all.map(item => item[field])).size).toBe(all.length);
   }
+});
+
+test("L07 fortress distractors are unique, varied, deterministic and remain in fortress bank", () => {
+  for (let i = 0; i < FORTRESS_FLAGS.length; i++) {
+    const combinations = new Set<string>();
+    for (let seed = 0; seed < 100; seed++) {
+      const options = fortressDistractors(i, mulberry32(seed));
+      expect(options.length).toBe(5);
+      expect(new Set(options).size).toBe(5);
+      expect(options).not.toContain("F" + i);
+      expect(options.every(id => /^F\d+$/.test(id) && !!FORTRESS_FLAGS[+id.slice(1)])).toBe(true);
+      expect(options).toEqual(fortressDistractors(i, mulberry32(seed)));
+      combinations.add([...options].sort().join(","));
+    }
+    expect(combinations.size).toBeGreaterThan(10);
+  }
+  expect(fortressDistractors(-1, mulberry32(1))).toEqual([]);
 });
