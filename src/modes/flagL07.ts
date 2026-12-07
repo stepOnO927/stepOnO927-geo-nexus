@@ -53,4 +53,51 @@ export const FORTRESS_FLAGS: FortressFlag[] = [
     ctx: ["美国，1777 年", "United States, 1777"], lic: "CC BY-SA 4.0", author: "Shorepine" },
   { file: "First flag of Fort Johnson, South Carolina (1775).svg", zh: "约翰逊堡首面旗帜", en: "First flag of Fort Johnson",
     ctx: ["南卡罗来纳，1775 年", "South Carolina, 1775"], lic: "CC BY-SA 4.0", author: "cmglee" },
+  { file: "Flag of Fort Mifflin.svg", zh: "米夫林堡旗", en: "Fort Mifflin flag",
+    ctx: ["美国，1777 年", "United States, 1777"], lic: "CC BY-SA 4.0", author: "Shorepine" },
+  { file: "Flag of Vardøhus Festning.png", zh: "瓦尔德胡斯要塞旗", en: "Vardøhus Fortress flag",
+    ctx: ["挪威", "Norway"], lic: "CC BY-SA 4.0", author: "TheSecretPower" },
+  { file: "Flag of the Solovki Fortress, 1850.svg", zh: "索洛维茨基修道院要塞旗", en: "Solovki Fortress flag",
+    ctx: ["俄罗斯，1850 年", "Russia, 1850"], lic: "Public domain", author: "Dictatorialkarelian" },
+  { file: "Russia, fortress flag 1913.svg", zh: "俄罗斯帝国1913年制式要塞旗", en: "Russian Empire fortress flag (1913)",
+    ctx: ["俄罗斯帝国，1913 年", "Russian Empire, 1913"], lic: "Public domain", author: "Orange-kun, naval jack contributors, Seryo93" },
+  { file: "Russia, fortress flag (black-yellow-white).svg", zh: "俄罗斯黑黄白要塞旗", en: "Russian black-yellow-white fortress flag",
+    ctx: ["俄罗斯", "Russia"], lic: "CC BY-SA 4.0", author: "RU-SFSR" },
+  { file: "Russian. Jack and fortress flag 1992.svg", zh: "俄罗斯联邦1992年制式要塞旗", en: "Russian Federation jack and fortress flag (1992)",
+    ctx: ["俄罗斯，1992 年", "Russia, 1992"], lic: "Public domain", author: "Permjak" },
 ];
+
+// Curated context/visual clusters, indexed by stable F IDs. Keep the existing six
+// IDs unchanged; append new records only. The clusters are not answer hints.
+const FORTRESS_PEERS: readonly (readonly number[])[] = [
+  [7, 8, 9, 10, 11], // European standards
+  [3, 4, 5, 6, 2], // American garrison / striped standards
+  [5, 4, 6, 1, 3],
+  [1, 4, 6, 5, 2],
+  [6, 1, 3, 5, 2],
+  [2, 4, 6, 1, 3],
+  [4, 3, 1, 5, 2],
+  [0, 8, 9, 10, 11],
+  [9, 10, 11, 7, 0],
+  [11, 10, 8, 7, 0],
+  [9, 11, 8, 7, 0],
+  [9, 10, 8, 7, 0],
+];
+
+/** Three close peers plus two randomized alternatives from the independent bank. */
+export function fortressDistractors(index: number, rng: () => number): string[] {
+  if (!FORTRESS_FLAGS[index]) return [];
+  const peers = FORTRESS_PEERS[index] || [];
+  const ranked = [...new Set(peers)].filter(i => i !== index && !!FORTRESS_FLAGS[i]);
+  const draw = (items: number[], count: number) => {
+    const result: number[] = [];
+    const pool = [...items];
+    while (pool.length && result.length < count) {
+      result.push(pool.splice(Math.floor(rng() * pool.length), 1)[0]);
+    }
+    return result;
+  };
+  const close = draw(ranked.slice(0, 4), 3);
+  const rest = FORTRESS_FLAGS.map((_, i) => i).filter(i => i !== index && !close.includes(i));
+  return [...close, ...draw(rest, 5 - close.length)].map(i => "F" + i);
+}
