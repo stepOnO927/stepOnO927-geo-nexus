@@ -127,22 +127,38 @@ test("normalize", () => {
 });
 
 // ── Capital Strike ──
-import { capitalScoreTenths, capitalScore, capitalExplain } from "../src/core/score";
+import { capitalScorePoints, capitalScore, capitalExplain, capitalDistanceLabel, CAPITAL_HIT_KM } from "../src/core/score";
 import { helpHints } from "../src/core/hints";
-test("capital curve anchors", () => {
-  const s = (km: number) => capitalScoreTenths(km * 10) / 10;
-  expect(s(0)).toBe(1000); expect(s(10)).toBe(1000); expect(s(50)).toBe(900); expect(s(100)).toBe(800);
-  expect(s(250)).toBe(600); expect(s(500)).toBe(400); expect(s(1000)).toBe(200); expect(s(2000)).toBe(100); expect(s(8000)).toBe(45); expect(s(20040)).toBe(20); expect(s(40000)).toBe(20);
+test("capital world-map scoring anchors and integer points", () => {
+  const pairs = [[0, 5000], [0.1, 5000], [1, 4997], [10, 4967], [50, 4835], [100, 4676], [250, 4228], [500, 3576], [1000, 2558], [2000, 1308], [5000, 175], [10000, 6], [20015, 0]];
+  for (const [km, points] of pairs) expect(capitalScorePoints(km)).toBe(points);
+  expect(capitalScorePoints(CAPITAL_HIT_KM)).toBe(5000);
+  expect(capitalScorePoints(0.15)).toBe(4999);
+  expect(capitalScore(0.15)).toEqual({ distKm: 0.15, score: 4999 });
+  expect(capitalScorePoints(NaN)).toBe(0);
+  expect(capitalScorePoints(-1)).toBe(0);
 });
-test("capital: closer is always strictly better between 10 and 2000 km", () => {
-  for (let km = 10; km < 2000; km++) expect(capitalScoreTenths(km * 10)).toBeGreaterThan(capitalScoreTenths((km + 1) * 10));
-  expect(capitalScoreTenths(9550)).not.toBe(capitalScoreTenths(9560));
-  let prev = Infinity;
-  for (let t = 0; t <= 210000; t += 7) { const v = capitalScoreTenths(t); expect(v).toBeLessThanOrEqual(prev); expect(v).toBeGreaterThan(0); prev = v; }
+test("capital score is bounded and monotone (whole-point ties allowed)", () => {
+  let prev = 5000;
+  for (let t = 0; t <= 201000; t += 7) {
+    const score = capitalScorePoints(t / 10);
+    expect(Number.isInteger(score)).toBe(true);
+    expect(score).toBeLessThanOrEqual(prev);
+    expect(score).toBeGreaterThanOrEqual(0);
+    prev = score;
+  }
+  expect(prev).toBe(0);
 });
-test("capital explain matches score", () => {
-  expect(capitalExplain(9555)).toContain(`= ${(capitalScore(955.5).scoreTenths / 10).toFixed(1)}`);
-  expect(capitalExplain(50)).toContain("1000.0");
+test("capital uses unrounded great-circle distance and explanations agree", () => {
+  const exact = distanceKm([0, 0], [0, 0]);
+  expect(capitalScore(exact).score).toBe(5000);
+  const d = distanceKm([179.9, 0], [-179.9, 0]);
+  expect(d).toBeLessThan(23);
+  expect(capitalScore(d).score).toBe(Math.round(5000 * Math.exp(-10 * d / 14916.862)));
+  expect(capitalExplain(955.5)).toContain(`≈ ${capitalScore(955.5).score}`);
+  expect(capitalExplain(0.05)).toContain("5000");
+  expect(capitalDistanceLabel(0.15)).toBe("150.00 m");
+  expect(capitalDistanceLabel(10.04)).toBe("10.0 km");
 });
 test("capital coordinates exist for all 195 and sit near their country", () => {
   const caps = JSON.parse(readFileSync("public/data/capitals.json", "utf8"));
@@ -163,12 +179,10 @@ test("help hints never contain the answer name", () => {
   }
 });
 
-test("no distance ever scores zero: precision, capital and classic coordinate answers", () => {
+test("precision distance retains its nonzero floor", () => {
   for (const km of [2600, 5000, 12000, 19999, 20037, 108000]) {
     expect(precisionScore(km).scoreTenths).toBeGreaterThanOrEqual(200);
-    expect(capitalScore(km).scoreTenths).toBeGreaterThanOrEqual(200);
   }
   // closer is still better in the tail
   expect(precisionScore(3000).scoreTenths).toBeGreaterThan(precisionScore(8000).scoreTenths);
-  expect(capitalScore(3000).scoreTenths).toBeGreaterThan(capitalScore(8000).scoreTenths);
 });
