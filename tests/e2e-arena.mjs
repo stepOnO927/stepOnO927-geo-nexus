@@ -49,7 +49,7 @@ async function player(name){
  await ctx.route("https://thumb.wikimedia.org/test/arena.jpg",r=>r.fulfill({status:200,contentType:"image/svg+xml",body:'<svg xmlns="http://www.w3.org/2000/svg" width="1280" height="800"><rect width="1280" height="800" fill="green"/></svg>'}));
  const p=await ctx.newPage();p.on("pageerror",e=>errors.push(e.message));
  await p.goto(base+"#/online");await p.getByRole("heading",{name:"联机定位竞技场"}).waitFor();
- await p.getByLabel("公开昵称").fill(name);
+ await p.getByRole("textbox",{name:"公开昵称",exact:true}).fill(name);
  return p;
 }
 async function ready(p){await p.getByRole("button",{name:"准备",exact:true}).click()}
