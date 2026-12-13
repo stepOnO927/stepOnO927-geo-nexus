@@ -289,18 +289,20 @@ const hudFound = async p => (await p.locator('.hud-item').first().innerText()).s
   await p.context().close();
 }
 
-// 11. Capital Strike: closer to the capital scores more, 0.1 precision
+// 11. Capital Strike: 5000-point world-map exponential scoring, total and normalisation
 {
   const p = await page();
   const caps = JSON.parse(fs.readFileSync(new URL('../public/data/capitals.json', import.meta.url)));
-  const byCapZh = Object.fromEntries(meta.countries.map(c => [c.id, c]));
   await go(p, '/capital-strike'); await p.click('text=开始'); await p.waitForSelector('.map-svg');
-  const scores = [];
+  const scores = [], expected = [];
   for (let k = 0; k < 5; k++) {
     const id = await p.locator('.target-name b').getAttribute('data-target');
     const [lon, lat] = caps[id];
-    const off = [0, 0.3, 1.5, 4, 12][k]; // degrees of latitude away from the capital
-    await p.evaluate(ll => window.__gnMap.pick(ll), [lon, Math.max(-85, Math.min(85, lat + off))]);
+    const off = [0, 0.3, 1.5, 4, 12][k]; // latitude offset toward equator / opposite hemisphere
+    const guessLat = lat + (lat > 0 ? -off : off);
+    await p.evaluate(ll => window.__gnMap.pick(ll), [lon, guessLat]);
+    const km = off * Math.PI / 180 * 6371.0088;
+    expected.push(Math.round(5000 * Math.exp(-10 * km / 14916.862)));
     await p.click('.answer-bar .btn'); await p.waitForSelector('.strike-result');
     scores.push(parseFloat((await p.locator('.strike-result .pts').innerText()).replace('+', '')));
     if (k === 2) await p.screenshot({ path: `${SHOTS}/capital-strike.png` });
@@ -308,7 +310,11 @@ const hudFound = async p => (await p.locator('.hud-item').first().innerText()).s
   }
   await p.waitForSelector('.results');
   const mono = scores.every((s, i) => i === 0 || s < scores[i - 1]);
-  ok('Capital Strike: exact pin = 1000, farther = strictly less', scores[0] === 1000 && mono, scores.join(' > '));
+  ok('Capital Strike: exact pin = 5000, farther = strictly less', scores[0] === 5000 && mono, scores.join(' > '));
+  ok('Capital Strike: every reveal uses the world-map formula', scores.every((s, i) => s === expected[i]), `${scores.join(', ')} vs ${expected.join(', ')}`);
+  const sum = scores.reduce((a, b) => a + b, 0);
+  ok('Capital Strike: five-round result out of 25000', (await p.locator('.res-score').innerText()).trim() === `${sum} / 25000`, await p.locator('.res-score').innerText());
+  ok('Capital Strike: normalisation uses the new maximum', (await p.locator('.res-norm').innerText()).includes(`${(Math.round(sum / 25000 * 1000) / 10).toFixed(1)}%`));
   await p.screenshot({ path: `${SHOTS}/capital-strike-results.png` });
   await p.context().close();
 }

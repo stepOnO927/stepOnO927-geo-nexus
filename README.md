@@ -16,7 +16,7 @@ Light up the map, identify flags, pin countries on a borderless map (scored to 0
 | 02 | FLAG INTELLIGENCE 国旗情报 | 7 级难度（L07 需解锁）+ 世界 / 地区与领地 / 相似旗帜题库；10/20/50/无限 |
 | 03 | UNKNOWN NATION 这是哪个国家？ | 12 秒自动解锁情报，1000→200 分，猜错 −100 |
 | 04 | PRECISION STRIKE 精确定位 | 1:10m 真实国界判定，球面最近边界距离，**0.1 分精度** |
-| 05 | CAPITAL STRIKE 首都定位 | 无边界地图上点出首都位置；≤10 km 直接命中 1000，到 2000 km 递减为 0，**0.1 分精度** |
+| 05 | CAPITAL STRIKE 首都定位 | 无边界地图上点出首都位置；GeoGuessr 世界地图指数模型，单题 **5000 分**、五题 **25000 分** |
 | 06 | BORDER CHAINS 边境连锁 | 最短路线 / 禁止经过 / 必须经过 / 限定步数，出题前 BFS 验证有解 |
 | 07 | SILHOUETTE 国家剪影 | 等积方位投影真实轮廓，5 级难度（旋转、统一尺寸、去内部细节） |
 | 08 | CAPITAL PROTOCOL 首都协议 | 国家⇄首都、手动输入、60 秒连击、易混首都专项；多首都规则 |
@@ -85,23 +85,24 @@ Light up the map, identify flags, pin countries on a borderless map (scored to 0
 
 ## 首都定位计分 / Capital Strike scoring
 
-首都是一个点：取点击位置到首都坐标（Natural Earth 10m populated places，`scripts/build_capitals.py` → `public/data/capitals.json`）的大圆距离，四舍五入到 0.1 km。
+首都是一个点：取点击位置到首都坐标（Natural Earth 10m populated places，`scripts/build_capitals.py` → `public/data/capitals.json`）的真实大圆距离 d（km），不预先四舍五入距离。
 
-| 距离 d (km) | 得分 |
-|---|---|
-| 0 – 10 | 1000（直接命中） |
-| 10 – 50 | 1000 − 2.5·(d − 10) |
-| 50 – 100 | 900 − 2·(d − 50) |
-| 100 – 250 | 800 − (4/3)·(d − 100) |
-| 250 – 500 | 600 − 0.8·(d − 250) |
-| 500 – 1000 | 400 − 0.4·(d − 500) |
-| 1000 – 2000 | 200 − 0.1·(d − 1000) |
-| 2000 – 5000 | 100 − 40·(d − 2000)/3000 |
-| 5000 – 10000 | 60 − 25·(d − 5000)/5000 |
-| 10000 – 20040 | 35 − 15·(d − 10000)/10040 |
-| ≥ 20040 | 20（保底） |
+采用公开逆向测量所得的 GeoGuessr 世界地图计分模型（非官方源码）：地图尺度 D = 14916.862 km，约 149.17 m 以内保证满分 5000；其余按 `round(5000 × exp(-10 × d / 14916.862))` 取整数分，极远可得 0 分。参考：[GeoGuessr 世界地图公开测量](https://www.reddit.com/r/geoguessr/comments/1h2jaqj/curious_about_the_scoring_formula/) 与 [CVPR 2024 PIGEON 补充材料 §H.2](https://openaccess.thecvf.com/content/CVPR2024/supplemental/Haas_PIGEON_Predicting_Image_CVPR_2024_supplemental.pdf)（近似尺度 1492.7 km）。
 
-任何距离都有分（最低 20）。**955 km → 218.0，956 km → 217.6**。多首都国家以第一首都为目标（玻利维亚 → 苏克雷）。
+| 距离 | 得分 |
+|---|---:|
+| 0 – 149 m | 5000 |
+| 1 km | 4997 |
+| 10 km | 4967 |
+| 100 km | 4676 |
+| 500 km | 3576 |
+| 1000 km | 2558 |
+| 2000 km | 1308 |
+| 5000 km | 175 |
+| 10000 km | 6 |
+| 地球对跖点（约 20015 km） | 0 |
+
+默认 5 回合满分 25000；10 / 20 回合满分分别为 50000 / 100000。新旧个人纪录按计分制分开保存；XP 仍按满分比例计算，首都定位地图支持更深缩放以便达到约 149 米的满分半径。多首都国家仍以第一首都为目标（玻利维亚 → 苏克雷）。精确定位（04）及其他模式计分不变。实现：[`src/core/score.ts`](src/core/score.ts)。
 
 ## 开发 / Development
 

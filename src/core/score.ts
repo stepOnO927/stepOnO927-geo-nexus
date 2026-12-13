@@ -77,37 +77,31 @@ export function chainScore(hops: number, shortest: number, wrong: number, second
   return Math.max(0, s);
 }
 
-/** Capital Strike curve (km from the capital point → points). Capitals are points, not areas,
- *  so anything within CAPITAL_HIT_KM (a metro-area radius) counts as a direct hit = 1000. */
-export const CAPITAL_HIT_KM = 10;
-export const CAPITAL_CURVE: [number, number][] = [
-  [10, 1000], [50, 900], [100, 800], [250, 600], [500, 400], [1000, 200], [2000, 100], [5000, 60], [10000, 35], [20040, 20],
-];
-// Slope stays ≥ 0.1 point/km up to 2000 km (e.g. 956 vs 955 km differ by 0.4); beyond that a long tail
-// keeps every answer above zero (≥ 20 points even at the antipode).
+/** Capital Strike uses the publicly reconstructed GeoGuessr world-map scoring model.
+ *  Community measurements: D = 14,916.862 km; 5,000-point radius = D / 100,000.
+ *  Unlike Precision Strike, use the full great-circle distance, then round points once.
+ *  See README for the reference and the multiplayer/map-size distinction. */
+export const CAPITAL_MAX_SCORE = 5000;
+export const CAPITAL_MAP_SIZE_KM = 14916.862;
+export const CAPITAL_HIT_KM = CAPITAL_MAP_SIZE_KM / 100000;
 
-/** Score in tenths for a distance (in tenths of a km) to the capital. */
-export function capitalScoreTenths(dTenths: number): number {
-  const c = CAPITAL_CURVE;
-  if (dTenths <= c[0][0] * 10) return 10000;
-  if (dTenths >= c[c.length - 1][0] * 10) return c[c.length - 1][1] * 10;
-  for (let i = 0; i < c.length - 1; i++) {
-    const [d0, s0] = c[i], [d1, s1] = c[i + 1];
-    if (dTenths <= d1 * 10) return divRound(s0 * 10 * (d1 - d0) + (s1 - s0) * (dTenths - d0 * 10), d1 - d0);
-  }
-  return 0;
+export function capitalScorePoints(km: number): number {
+  if (!Number.isFinite(km) || km < 0) return 0;
+  if (km <= CAPITAL_HIT_KM) return CAPITAL_MAX_SCORE;
+  return Math.round(CAPITAL_MAX_SCORE * Math.exp(-10 * km / CAPITAL_MAP_SIZE_KM));
 }
+
 export function capitalScore(km: number) {
-  const t = kmToTenths(km);
-  return { distTenths: t, scoreTenths: capitalScoreTenths(t) };
+  return { distKm: km, score: capitalScorePoints(km) };
 }
-export function capitalExplain(distTenths: number): string {
-  const d = distTenths / 10, c = CAPITAL_CURVE;
-  if (d <= c[0][0]) return `${d.toFixed(1)} km ≤ ${c[0][0]} km → 1000.0`;
-  if (d >= c[c.length - 1][0]) return `${d.toFixed(1)} km ≥ ${c[c.length - 1][0]} km → ${c[c.length - 1][1].toFixed(1)}`;
-  for (let i = 0; i < c.length - 1; i++) {
-    const [d0, s0] = c[i], [d1, s1] = c[i + 1];
-    if (d <= d1) return `${s0} − ${s0 - s1}×(${d.toFixed(1)} − ${d0})/${d1 - d0} = ${(capitalScoreTenths(distTenths) / 10).toFixed(1)}`;
-  }
-  return "";
+
+/** Display-only rounding: sub-kilometre errors stay visible in metres. */
+export function capitalDistanceLabel(km: number): string {
+  return km < 1 ? `${(km * 1000).toFixed(2)} m` : `${km.toFixed(1)} km`;
+}
+
+export function capitalExplain(km: number): string {
+  const points = capitalScorePoints(km);
+  if (km <= CAPITAL_HIT_KM) return `≤ ${(CAPITAL_HIT_KM * 1000).toFixed(2)} m → ${points}`;
+  return `5000 × e^(−10 × ${km.toFixed(6)} / ${CAPITAL_MAP_SIZE_KM}) ≈ ${points}`;
 }
