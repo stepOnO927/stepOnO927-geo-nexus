@@ -1,0 +1,27 @@
+name: Arena checks
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - 'src/**'
+      - 'tests/**'
+      - 'supabase/**'
+      - '.github/workflows/arena-check.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: oven-sh/setup-bun@v2
+      - run: bun install
+      - run: bun test tests/arena.test.ts
+      - run: bash scripts/build.sh
+      - run: bunx playwright install chromium --with-deps
+      - name: Browser integration
+        run: |
+          python3 -m http.server 8765 -d dist > /tmp/arena-server.log 2>&1 &
+          sleep 2
+          node tests/e2e-arena.mjs http://localhost:8765/
