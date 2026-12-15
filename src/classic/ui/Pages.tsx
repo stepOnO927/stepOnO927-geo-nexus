@@ -64,7 +64,7 @@ export function ClassicHub() {
         <button className="card" onClick={() => go("/lab")}><b>🧪 {L("错题研究所", "Mistake lab")}</b><span>{Object.keys(c.confusion).length} {L("组易混", "confusions")}</span></button>
         <button className="card" onClick={() => go("/workshop")}><b>🛠️ {L("地理工坊 · 自定义挑战", "Workshop · custom")}</b><span>{L("不计入正式排位", "never ranked")}</span></button>
         <button className="card" onClick={() => go("/boards")}><b>🏆 {L("全球 / 本地排行榜", "Global & local leaderboards")}</b><span>{L("在线榜需自愿开启", "online is opt-in")}</span></button>
-        <button className="card" data-act="online-duel" onClick={() => go("/online")}><b>⚔️ {L("在线对战", "Online duel")}</b><span>{L("快速匹配 / 房间码", "quick match / room code")}</span></button>
+        <button className="card" data-act="online-duel" onClick={() => go("/online")}><b>⚔️ {L("联机定位竞技", "Online location arena")}</b><span>{L("1V1 / 2V2 · 房间码 / 国家榜", "1V1 / 2V2 · rooms / country ranks")}</span></button>
         <button className="card" onClick={() => go("/achievements2")}><b>🎖️ {L("经典成就", "Classic achievements")}</b><span>{Object.keys(c.ach).length}/{CL_ACH.length}</span></button>
       </div>
       <h3>{L("经典玩法", "Classic modes")}</h3>
@@ -280,6 +280,7 @@ export function Boards() {
     <Seg label={L("榜单", "BOARDS")} value={tab} onChange={setTab} options={[["global", L("全球（在线）", "Global (online)")], ["local", L("本设备", "This device")]]} />
     {tab === "global" ? <>
       <OnlineSettings />
+      <button className="btn" onClick={()=>navigate("/arena-boards")}>{L("定位竞技 · 国家榜 / 全球榜","Location arena · country / global rankings")} ↗</button>
       <div className="row wrap">{boardsG.map(([k, n]) => <button key={k} className={`btn sm ${gb === k ? "primary" : ""}`} onClick={() => setGb(k)}>{n}</button>)}</div>
       {err ? <p className="warn-msg" data-online="error">{L("无法连接在线排行榜：", "Could not reach the online leaderboard: ")}{err}</p>
         : !rows ? <p className="dim">{L("加载中…", "Loading…")}</p>
