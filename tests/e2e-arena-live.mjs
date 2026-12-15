@@ -180,7 +180,8 @@ function verifyReveal(states, picks, previous, round) {
     const submitted=picks.find(p=>p.id===row.id);
     if(!submitted){assert.equal(row.pick,null);assert.equal(row.distanceKm,null);assert.equal(row.score,0);}
     else {
-      assert.deepEqual(row.pick,submitted.point);
+      // PostgREST serializes double precision with small decimal rounding; preserve a tight angular tolerance.
+      assert.ok(row.pick.every((v,i)=>Math.abs(v-submitted.point[i])<1e-10),"revealed coordinates must match the submitted point");
       const {d,score}=expectedScore(row.pick,first.prompt.target);
       assert.ok(Math.abs(d-row.distanceKm)<0.000001);
       assert.equal(row.score,score,"server score must match independent great-circle calculation");
