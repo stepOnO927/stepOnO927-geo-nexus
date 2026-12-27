@@ -1,6 +1,6 @@
 import { test, expect } from "bun:test";
 import { readFileSync } from "fs";
-import { precisionScoreTenths, precisionScore, kmToTenths, speedScoreTenths, chainScore } from "../src/core/score";
+import { precisionScoreTenths, precisionScore, kmToTenths, speedScoreTenths, unknownScore, chainScore } from "../src/core/score";
 import { distanceKm, prepare, nearestToTerritory, containsPoint } from "../src/core/geo";
 import { countryIndex, parseAnswers, normalize, matchesCapital } from "../src/core/parse";
 import { rate } from "../src/core/rating";
@@ -171,4 +171,13 @@ test("no distance ever scores zero: precision, capital and classic coordinate an
   // closer is still better in the tail
   expect(precisionScore(3000).scoreTenths).toBeGreaterThan(precisionScore(8000).scoreTenths);
   expect(capitalScore(3000).scoreTenths).toBeGreaterThan(capitalScore(8000).scoreTenths);
+});
+
+test("Invalid timer and unknown nation inputs cannot poison totals", () => {
+  expect(speedScoreTenths(true, 0, 0)).toBe(5000);
+  expect(speedScoreTenths(true, NaN)).toBe(5000);
+  expect(speedScoreTenths(true, 5000)).toBe(7500);
+  expect(unknownScore(5, 0)).toBe(0);
+  expect(unknownScore(0, -2)).toBe(1000);
+  expect(unknownScore(2, 2)).toBe(400);
 });
