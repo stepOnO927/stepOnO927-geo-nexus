@@ -60,6 +60,8 @@ export const fmt1 = (tenths: number) => (tenths / 10).toFixed(1);
 /** Timed answer: 500 for correct + up to 500 speed bonus decaying linearly over `windowMs`. In tenths. */
 export function speedScoreTenths(correct: boolean, ms: number, windowMs = 10000): number {
   if (!correct) return 0;
+  // A valid answer retains its base points when there is no usable timer.
+  if (!Number.isFinite(ms) || !Number.isFinite(windowMs) || windowMs <= 0) return 5000;
   const t = Math.max(0, Math.min(windowMs, ms));
   return 5000 + divRound(5000 * (windowMs - t), windowMs);
 }
@@ -68,6 +70,8 @@ export function speedScoreTenths(correct: boolean, ms: number, windowMs = 10000)
 export const UNKNOWN_STAGE_POINTS = [1000, 800, 600, 400, 200];
 export const UNKNOWN_WRONG_PENALTY = 100;
 export function unknownScore(stage: number, wrong: number) {
+  if (!Number.isInteger(stage) || stage < 0 || stage >= UNKNOWN_STAGE_POINTS.length || !Number.isFinite(wrong)) return 0;
+  wrong = Math.max(0, Math.trunc(wrong));
   return Math.max(0, UNKNOWN_STAGE_POINTS[stage] - UNKNOWN_WRONG_PENALTY * wrong);
 }
 
