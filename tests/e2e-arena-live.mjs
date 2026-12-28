@@ -270,7 +270,51 @@ async function assertCasualNotRanked(p) {
   assert.ok(!rows.some(r=>typeof r.name==="string"&&r.name.startsWith("QA-"+run)));
   log("public leaderboard read successfully; no test nickname in ranked results");
 }
+// Exercise the deployed Pages bundle separately from this PR's local build.
+// After Arena replaces /online, the original duel moves to /online-quiz.
+async function productionDuel() {
+  const root = "https://stepono927.github.io/stepOnO927-geo-nexus/#/";
+  const contexts = await Promise.all([0,1].map(()=>browser.newContext({locale:"zh-CN",serviceWorkers:"block"})));
+  try {
+    const pages = await Promise.all(contexts.map(c=>c.newPage()));
+    const [host,guest] = pages;
+    await Promise.all(pages.map(async page=>{
+      page.on("pageerror",e=>pageErrors.push(e.message));
+      await page.goto(root+"online",{waitUntil:"domcontentloaded"});
+      await page.locator(".online-lobby, .arena-page").first().waitFor();
+      if (!await page.locator(".online-lobby").count()) await page.goto(root+"online-quiz");
+      await page.locator(".online-lobby").waitFor();
+      assert.equal(await page.locator("[data-act=online-toggle]").isChecked(),false);
+    }));
+    const types = host.locator(".ws-types input");
+    for(let i=1;i<await types.count();i++) await types.nth(i).uncheck();
+    await types.first().check();
+    await host.click("[data-act=create]");
+    const code = await host.locator(".room-code").innerText();
+    assert.match(code,/^[A-Z0-9]{4,6}$/);
+    await guest.fill("[data-act=code]",code);
+    await guest.locator("form:has([data-act=code]) button").click();
+    await Promise.all(pages.map(p=>p.locator("[data-opp]").waitFor()));
+    for(let i=1;i<=10;i++) {
+      await Promise.all(pages.map(async (page,index)=>{
+        const ack=page.waitForResponse(r=>r.url()===endpoint.replace("gn_arena_action","duel_progress")
+          && r.request().method()==="POST" && r.request().postDataJSON().p_i===i && r.ok());
+        await page.locator(".cl-opt:not([disabled])").nth(index).click();
+        await ack;
+        await page.locator(".cl-feedback button.primary").click();
+      }));
+    }
+    const totals = await Promise.all(pages.map(p=>p.locator("[data-duel-result] + p").innerText()));
+    assert.equal(totals[0],totals[1]);
+    assert.match(totals[0],/\d+\s*·.*\d+/);
+    log("PASS GitHub Pages private duel, two isolated clients, 10 questions each, identical final scores");
+  } finally {
+    await Promise.all(contexts.map(c=>c.close()));
+  }
+}
+
 try {
+  await productionDuel();
   const a=await player("A"),b=await player("B"),outsider=await player("X");
   const sa=await create(a,"capital",1); log("capital room created");
   await denied(outsider,"get",{code:sa.code},/Not a room member/);
