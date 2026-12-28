@@ -61,9 +61,11 @@ export const fmt1 = (tenths: number) => (tenths / 10).toFixed(1);
 export function speedScoreTenths(correct: boolean, ms: number, windowMs = 10000): number {
   if (!correct) return 0;
   // A valid answer retains its base points when there is no usable timer.
-  if (!Number.isFinite(ms) || !Number.isFinite(windowMs) || windowMs <= 0) return 5000;
-  const t = Math.max(0, Math.min(windowMs, ms));
-  return 5000 + divRound(5000 * (windowMs - t), windowMs);
+  if (!Number.isFinite(ms) || ms < 0 || !Number.isFinite(windowMs) || windowMs <= 0 || ms >= windowMs) return 5000;
+  const remaining = windowMs - ms;
+  const bonus = divRound(5000 * remaining, windowMs);
+  // For extreme finite windows, divide first if the intermediate products overflow.
+  return 5000 + (Number.isFinite(bonus) ? bonus : Math.round(5000 * (remaining / windowMs)));
 }
 
 /** Unknown Nation stage base points (clue 1..5). */

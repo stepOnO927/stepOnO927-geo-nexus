@@ -173,10 +173,28 @@ test("no distance ever scores zero: precision, capital and classic coordinate an
   expect(capitalScore(3000).scoreTenths).toBeGreaterThan(capitalScore(8000).scoreTenths);
 });
 
-test("Invalid timer and unknown nation inputs cannot poison totals", () => {
-  expect(speedScoreTenths(true, 0, 0)).toBe(5000);
-  expect(speedScoreTenths(true, NaN)).toBe(5000);
-  expect(speedScoreTenths(true, 5000)).toBe(7500);
+test("invalid timers never earn a speed bonus", () => {
+  for (const ms of [-Number.MIN_VALUE, -0.5, -1, -10000, NaN, Infinity, -Infinity]) {
+    expect(speedScoreTenths(true, ms)).toBe(5000);
+    expect(speedScoreTenths(false, ms)).toBe(0);
+  }
+  for (const windowMs of [0, -1, NaN, Infinity, -Infinity]) {
+    expect(speedScoreTenths(true, 0, windowMs)).toBe(5000);
+    expect(speedScoreTenths(false, 0, windowMs)).toBe(0);
+  }
+});
+
+test("speed score preserves valid timing, rounding and timeout boundaries", () => {
+  for (const windowMs of [8000, 10000, 15000, Number.MAX_VALUE]) {
+    expect(speedScoreTenths(true, 0, windowMs)).toBe(10000);
+    expect(speedScoreTenths(true, windowMs / 2, windowMs)).toBe(7500);
+    expect(speedScoreTenths(true, windowMs, windowMs)).toBe(5000);
+  }
+  expect(speedScoreTenths(true, 9999)).toBe(5001);
+  expect(speedScoreTenths(true, 10001)).toBe(5000);
+});
+
+test("invalid unknown nation inputs cannot poison totals", () => {
   expect(unknownScore(5, 0)).toBe(0);
   expect(unknownScore(0, -2)).toBe(1000);
   expect(unknownScore(2, 2)).toBe(400);
