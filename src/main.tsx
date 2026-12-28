@@ -18,6 +18,7 @@ import Silhouette from "./modes/Silhouette";
 import Capitals from "./modes/Capitals";
 import HigherLower from "./modes/HigherLower";
 import Duel from "./modes/Duel";
+import Arena, { ArenaBoards } from "./modes/Arena";
 import Review from "./modes/Review";
 import GdpApp from "./gdp/ui/GdpApp";
 import RankHub from "./classic/ui/RankHub";
@@ -69,7 +70,9 @@ function App() {
     case "lab": page = <Lab />; break;
     case "workshop": page = <Workshop />; break;
     case "boards": page = <Boards />; break;
-    case "online": page = <OnlineDuel />; break;
+    case "online": page = <Arena key={route} invite={q.room || ""} />; break;
+    case "online-quiz": page = <OnlineDuel />; break;
+    case "arena-boards": page = <ArenaBoards />; break;
     case "achievements2": page = <Achievements2 />; break;
     case "settings": page = <SettingsPage />; break;
     case "profile": page = <ProfilePage />; break;

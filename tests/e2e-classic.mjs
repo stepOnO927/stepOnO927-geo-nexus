@@ -178,7 +178,7 @@ async function answerOne(p) {
   await go(p, '/boards'); await p.waitForSelector('[data-online]', { timeout: 15000 });
   ok('Global leaderboard tab renders (offline → clear error)', await p.locator('[data-online]').count() === 1);
   ok('Online upload is off by default', !(await p.locator('[data-act=online-toggle]').isChecked()));
-  await go(p, '/online'); await p.waitForSelector('[data-act=quick]'); await p.click('[data-act=quick]');
+  await go(p, '/online-quiz'); await p.waitForSelector('[data-act=quick]'); await p.click('[data-act=quick]');
   await p.waitForSelector('[data-online=error], .room-code', { timeout: 15000 });
   ok('Online duel lobby handles quick match (offline → error shown)', true);
 }

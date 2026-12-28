@@ -80,6 +80,10 @@ export default function Home() {
           <em>{reviewCount} {L("项", "items")}</em>
         </button>
       </section>
+      <button className="classic2-entry arena-entry" data-act="arena" onClick={() => go("/online")}>
+        <div><b>GEO//ARENA · {L("联机定位竞技", "ONLINE LOCATION ARENA")}</b><br/><span>{L("1V1 / 2V2 · 首都定位、街景、绝美风景 · 15 秒锁定 · 国家榜", "1V1 / 2V2 · Capitals, streets, scenic photographs · 15-second lock · Country rankings")}</span></div>
+        <b>▸</b>
+      </button>
       <button className="classic2-entry" data-act="classic2" onClick={() => go("/classic")}>
         <span style={{ fontSize: 46 }}>🏅</span>
         <div><b>CLASSIC II · ATLAS UNLIMITED</b><br /><span>{L("90 级经典段位、晋级考试、知识 Boss、地图点名、坐标大师、时间机器、世界拼图、地理密室、每日挑战、掌握度图鉴、错题研究所与地理工坊。", "90-division classic ranks, promotion exams, knowledge bosses, map callout, coordinates, time machine, world puzzle, escape room, daily challenge, mastery atlas, mistake lab and workshop.")}</span></div>
