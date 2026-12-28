@@ -1,6 +1,6 @@
 import { test, expect } from "bun:test";
 import { readFileSync } from "fs";
-import { precisionScoreTenths, precisionScore, kmToTenths, speedScoreTenths, chainScore } from "../src/core/score";
+import { precisionScoreTenths, precisionScore, kmToTenths, speedScoreTenths, unknownScore, chainScore } from "../src/core/score";
 import { distanceKm, prepare, nearestToTerritory, containsPoint } from "../src/core/geo";
 import { countryIndex, parseAnswers, normalize, matchesCapital } from "../src/core/parse";
 import { rate } from "../src/core/rating";
@@ -171,4 +171,31 @@ test("no distance ever scores zero: precision, capital and classic coordinate an
   // closer is still better in the tail
   expect(precisionScore(3000).scoreTenths).toBeGreaterThan(precisionScore(8000).scoreTenths);
   expect(capitalScore(3000).scoreTenths).toBeGreaterThan(capitalScore(8000).scoreTenths);
+});
+
+test("invalid timers never earn a speed bonus", () => {
+  for (const ms of [-Number.MIN_VALUE, -0.5, -1, -10000, NaN, Infinity, -Infinity]) {
+    expect(speedScoreTenths(true, ms)).toBe(5000);
+    expect(speedScoreTenths(false, ms)).toBe(0);
+  }
+  for (const windowMs of [0, -1, NaN, Infinity, -Infinity]) {
+    expect(speedScoreTenths(true, 0, windowMs)).toBe(5000);
+    expect(speedScoreTenths(false, 0, windowMs)).toBe(0);
+  }
+});
+
+test("speed score preserves valid timing, rounding and timeout boundaries", () => {
+  for (const windowMs of [8000, 10000, 15000, Number.MAX_VALUE]) {
+    expect(speedScoreTenths(true, 0, windowMs)).toBe(10000);
+    expect(speedScoreTenths(true, windowMs / 2, windowMs)).toBe(7500);
+    expect(speedScoreTenths(true, windowMs, windowMs)).toBe(5000);
+  }
+  expect(speedScoreTenths(true, 9999)).toBe(5001);
+  expect(speedScoreTenths(true, 10001)).toBe(5000);
+});
+
+test("invalid unknown nation inputs cannot poison totals", () => {
+  expect(unknownScore(5, 0)).toBe(0);
+  expect(unknownScore(0, -2)).toBe(1000);
+  expect(unknownScore(2, 2)).toBe(400);
 });
